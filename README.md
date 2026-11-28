@@ -65,7 +65,8 @@ any other client. Client devices connect by address and token, or by opening the
 both the LAN IP link and the `.local` one, each copyable; see
 [web presenter and network links](docs/features/web-presenter-links.md).
 To put the app on an iPhone or iPad (App Store, TestFlight, or Xcode for a quick try), see
-[installing on iPhone and iPad](docs/features/install-iphone-ipad.md); for a notarized Mac
+[installing on iPhone and iPad](docs/features/install-iphone-ipad.md); for Android phones and
+tablets, see [installing on Android](docs/features/install-android.md); for a notarized Mac
 download, see [releasing the Mac app](docs/features/install-mac.md).
 
 ```bash
