@@ -43,7 +43,8 @@
   "common": {
     "errorTitle": "Nem sikerült betölteni",
     "errorBody": "A mag nem válaszolt. Ellenőrizd a kapcsolatot, és próbáld újra.",
-    "retry": "Újra"
+    "retry": "Újra",
+    "starting": "A Metocast indul…"
   },
   "dash": {
     "greetingMorning": "Jó reggelt.",
@@ -237,7 +238,14 @@
       "tooltip": "Az ütemezett feladat behúzza a YouTube Studióban készült adásokat, és feltölti a megjelölt felvételeket. Adj hozzá egyet például */5 * * * * ütemezéssel, és kapcsold be, mit csináljon.",
       "link": "Beállítás",
       "about": "Az ütemezett feladatokról"
-    }
+    },
+    "englishTitle": "Angol cím",
+    "englishTitlePlaceholder": "Hálaadás",
+    "englishTitleHint": "A YouTube azoknak mutatja, akiknél a YouTube nyelve angol. Üresen hagyva nincs angol cím.",
+    "translate": "Fordítás",
+    "translating": "Fordítás…",
+    "translateFailed": "Nem sikerült lefordítani a címet",
+    "englishPreview": "Angolul a YouTube-on"
   },
   "presentations": {
     "title": "Diák",
@@ -468,7 +476,10 @@
       "save": "Sablon mentése",
       "reset": "Alapértelmezett visszaállítása",
       "sampleTitle": "(Vasárnapi) istentisztelet",
-      "sampleSpeaker": "Prókai Árpád"
+      "sampleSpeaker": "Prókai Árpád",
+      "enSection": "Angol cím sablon",
+      "enHint": "Az angol nyelvű nézők ezt a YouTube-címet látják. A {token} az esemény angol címe.",
+      "enSampleTitle": "(Sunday) Worship Service"
     },
     "eventsRow": {
       "title": "Esemény beállítások",

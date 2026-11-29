@@ -395,10 +395,11 @@ async fn run_token_loop(
 
 // ── Event scheduling ──────────────────────────────────────────────────────────
 
-/// Create or update a YouTube live broadcast for the given event.
-/// Returns `(broadcast_id, watch_url)` on success.
+/// Create or update a YouTube live broadcast for the given event, then set its `en` title
+/// localization ([`set_english_title`]). Returns `(broadcast_id, watch_url)` on success.
 pub async fn schedule_event(
     event_title: &str,
+    title_en: Option<&str>,
     event_time: &DateTime<Utc>,
     access_token: &str,
     existing_broadcast_id: Option<&str>,
@@ -456,6 +457,7 @@ pub async fn schedule_event(
             ));
         }
 
+        localize(&client, access_token, bid, title_en).await;
         return Ok(BroadcastResult {
             broadcast_id: bid.to_string(),
             watch_url: format!("https://www.youtube.com/watch?v={bid}"),
@@ -494,11 +496,105 @@ pub async fn schedule_event(
     }
 
     let resp = resp.json::<YtBroadcastInsertResponse>().await?;
+    localize(&client, access_token, &resp.id, title_en).await;
 
     Ok(BroadcastResult {
         watch_url: format!("https://www.youtube.com/watch?v={}", resp.id),
         broadcast_id: resp.id,
     })
+}
+
+/// The localization is extra: a failure leaves the broadcast scheduled and is only logged.
+async fn localize(
+    client: &reqwest::Client,
+    access_token: &str,
+    video_id: &str,
+    title_en: Option<&str>,
+) {
+    if let Err(e) = set_english_title(client, access_token, video_id, title_en).await {
+        tracing::warn!(video_id, "YouTube English title not set: {e:#}");
+    }
+}
+
+/// Marks the video Hungarian and sets its `en` localization to `title_en`, or removes it when
+/// `None`. `liveBroadcasts` has no localizations, but the broadcast ID is the video ID.
+/// A `videos.update` snippet replaces the whole snippet, so the current one is read first.
+pub async fn set_english_title(
+    client: &reqwest::Client,
+    access_token: &str,
+    video_id: &str,
+    title_en: Option<&str>,
+) -> anyhow::Result<()> {
+    let resp = client
+        .get("https://www.googleapis.com/youtube/v3/videos")
+        .query(&[("part", "snippet,localizations"), ("id", video_id)])
+        .bearer_auth(access_token)
+        .send()
+        .await?;
+    if !resp.status().is_success() {
+        anyhow::bail!("YouTube API {} reading the video", resp.status());
+    }
+    let list: serde_json::Value = resp.json().await?;
+    let Some(video) = list["items"].get(0) else {
+        anyhow::bail!("YouTube has no video {video_id}");
+    };
+    let Some(body) = localized_video(video, title_en) else {
+        return Ok(());
+    };
+    let resp = client
+        .put("https://www.googleapis.com/youtube/v3/videos")
+        .query(&[("part", "snippet,localizations")])
+        .bearer_auth(access_token)
+        .json(&body)
+        .send()
+        .await?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let detail = resp.text().await.unwrap_or_default();
+        anyhow::bail!("YouTube API {status} setting the English title: {detail}");
+    }
+    Ok(())
+}
+
+/// The `videos.update` body for `video` (a `videos.list` item) with `en` set to `title_en`, or
+/// `None` when nothing would change.
+fn localized_video(video: &serde_json::Value, title_en: Option<&str>) -> Option<serde_json::Value> {
+    let snippet = &video["snippet"];
+    let mut localizations = video["localizations"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    let unchanged = match title_en {
+        Some(title) => localizations.get("en").and_then(|en| en["title"].as_str()) == Some(title),
+        None => !localizations.contains_key("en"),
+    };
+    if unchanged && snippet["defaultLanguage"].as_str() == Some("hu") {
+        return None;
+    }
+    match title_en {
+        Some(title) => {
+            localizations.insert("en".to_string(), serde_json::json!({ "title": title }));
+        }
+        None => {
+            localizations.remove("en");
+        }
+    }
+    let mut kept = serde_json::Map::new();
+    for field in [
+        "title",
+        "description",
+        "tags",
+        "categoryId",
+        "defaultAudioLanguage",
+    ] {
+        if !snippet[field].is_null() {
+            kept.insert(field.to_string(), snippet[field].clone());
+        }
+    }
+    kept.insert("defaultLanguage".to_string(), "hu".into());
+    kept.entry("defaultAudioLanguage")
+        .or_insert_with(|| "hu".into());
+    Some(serde_json::json!({ "id": video["id"], "snippet": kept, "localizations": localizations }))
 }
 
 /// Delete a live broadcast. A 404 counts as success — it is already gone.
@@ -1191,4 +1287,66 @@ pub async fn go_live(broadcast_id: &str, access_token: &str) -> anyhow::Result<(
 /// Ends a live broadcast. It can't be restarted afterwards.
 pub async fn end_broadcast(broadcast_id: &str, access_token: &str) -> anyhow::Result<()> {
     transition(broadcast_id, "complete", access_token).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::localized_video;
+    use serde_json::json;
+
+    fn video(
+        localizations: serde_json::Value,
+        default_language: Option<&str>,
+    ) -> serde_json::Value {
+        let mut snippet = json!({
+            "title": "2026.11.15. Hálaadó ünnep",
+            "description": "Élő közvetítés",
+            "categoryId": "29",
+            "channelId": "UC123",
+            "publishedAt": "2026-11-10T08:00:00Z",
+        });
+        if let Some(language) = default_language {
+            snippet["defaultLanguage"] = language.into();
+        }
+        json!({ "id": "abc", "snippet": snippet, "localizations": localizations })
+    }
+
+    #[test]
+    fn sets_english_and_keeps_the_writable_snippet() {
+        let body = localized_video(&video(json!({}), None), Some("Thanksgiving")).unwrap();
+        assert_eq!(body["id"], "abc");
+        assert_eq!(
+            body["localizations"],
+            json!({ "en": { "title": "Thanksgiving" } })
+        );
+        assert_eq!(
+            body["snippet"],
+            json!({
+                "title": "2026.11.15. Hálaadó ünnep",
+                "description": "Élő közvetítés",
+                "categoryId": "29",
+                "defaultLanguage": "hu",
+                "defaultAudioLanguage": "hu",
+            })
+        );
+    }
+
+    #[test]
+    fn removes_english_and_keeps_other_languages() {
+        let existing = json!({ "en": { "title": "Old" }, "de": { "title": "Erntedank" } });
+        let body = localized_video(&video(existing, Some("hu")), None).unwrap();
+        assert_eq!(
+            body["localizations"],
+            json!({ "de": { "title": "Erntedank" } })
+        );
+    }
+
+    #[test]
+    fn skips_the_update_when_nothing_changes() {
+        let english = json!({ "en": { "title": "Thanksgiving" } });
+        assert!(localized_video(&video(english, Some("hu")), Some("Thanksgiving")).is_none());
+        assert!(localized_video(&video(json!({}), Some("hu")), None).is_none());
+        // Never marked Hungarian yet: worth one update even with no English title.
+        assert!(localized_video(&video(json!({}), None), None).is_some());
+    }
 }

@@ -495,7 +495,9 @@ struct PresentationView: View {
             }
 
             if isLoading(session) {
-                openingIndicator
+                // The page is empty while it opens, so the rose gets its full splash size.
+                ProgressView { Text("Opening…").font(.subheadline.weight(.medium)) }
+                    .controlSize(.extraLarge)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }

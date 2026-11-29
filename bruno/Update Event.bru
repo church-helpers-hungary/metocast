@@ -20,6 +20,8 @@ body:json {
     "date_time": "2026-02-22T21:28:36.985Z",
     "speaker": "Pastor",
     "description": "Updated description",
+    "title_en": "Sunday Service",
+    "computed_title_en": "2026-02-22 Sunday Service | Text: Jn 3,16-21 | Pastor",
     "bible_references": [
       { "type": "leckio", "reference": "Rom 8,28-39", "translation": "RUF_v2" },
       { "type": "textus", "reference": "Jn 3,16-21", "translation": "RUF_v2" }
@@ -28,7 +30,8 @@ body:json {
 }
 
 docs {
-  Replaces every field. A Lekció or Textus that is set or changed gets a step in the event's Order
+  Replaces every field, except `title_en` and `computed_title_en`: left out, they keep their stored
+  values. `computed_title_en` is published as the YouTube video's English (`en`) title. A Lekció or Textus that is set or changed gets a step in the event's Order
   of Service if it has none (the Lekció before the Textus, the Textus after the Lekció), and
   `event.order.changed` is broadcast. A reading that is sent again unchanged adds nothing, so a
   reading step the operator deleted stays deleted. An empty `reference` removes the reading but

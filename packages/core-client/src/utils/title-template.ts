@@ -10,6 +10,10 @@
 export const DEFAULT_TITLE_TEMPLATE =
   '{date|YYYY.MM.DD.} {title}[ | Textus: {textus}][ Lekció: {leckio}][ | {speaker}]';
 
+/** Kept in step with `DEFAULT_TITLE_TEMPLATE_EN` in crates/metocast-core/src/events.rs. `{title}` is `titleEn`. */
+export const DEFAULT_TITLE_TEMPLATE_EN =
+  '{date|YYYY-MM-DD} {title}[ | Text: {textus}][ | Reading: {leckio}][ | {speaker}]';
+
 export const TITLE_VARIABLES = ['date', 'title', 'textus', 'leckio', 'speaker'] as const;
 
 export type TitleVariable = (typeof TITLE_VARIABLES)[number];

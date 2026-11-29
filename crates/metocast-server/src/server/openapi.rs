@@ -174,6 +174,22 @@ fn handwritten() -> Value {
                         }
                     }
                 },
+                "TitleTemplateEn": {
+                    "type": "object",
+                    "description": "Template for the English YouTube title, with the same syntax as `TitleTemplate`. `{title}` is the event's `titleEn`.",
+                    "required": ["template"],
+                    "properties": {
+                        "template": {
+                            "type": "string",
+                            "example": "{date|YYYY-MM-DD} {title}[ | Text: {textus}][ | Reading: {leckio}][ | {speaker}]"
+                        }
+                    }
+                },
+                "TranslatedTitle": {
+                    "type": "object",
+                    "required": ["titleEn"],
+                    "properties": { "titleEn": { "type": "string", "example": "Thanksgiving" } }
+                },
                 "TitleTemplate": {
                     "type": "object",
                     "description": "Template for the published event title. Placeholders are `{name}`; `{date}` takes an optional pipe (`{date|YYYY.MM.DD.}`). Text in `[ ... ]` is dropped whole when a placeholder inside it is empty.",
@@ -204,6 +220,8 @@ fn handwritten() -> Value {
                         "id":               { "type": "string", "format": "uuid" },
                         "title":            { "type": "string", "example": "Sunday Morning Service" },
                         "computedTitle":    { "type": "string", "description": "Composed \"date · reference · title · — speaker\" line published to YouTube. Empty falls back to title.", "example": "Sun, September 6, 2026 · 2Kor 1,1-10 · Worship Service — Pastor Smith" },
+                        "titleEn":          { "type": "string", "description": "The English sermon title, typed or filled by `POST /api/events/translate-title`.", "example": "Thanksgiving" },
+                        "computedTitleEn":  { "type": "string", "description": "The English line, rendered from the English title template, published as the YouTube video's `en` title localization. When both English fields are empty the video gets no English title.", "example": "2026-11-15 Thanksgiving | Text: Jel 11,1-6" },
                         "dateTime":         { "type": "string", "format": "date-time", "description": "Scheduled date and time (ISO 8601 / UTC)" },
                         "speaker":          { "type": "string", "example": "Pastor Smith" },
                         "description":      { "type": "string" },
@@ -237,6 +255,8 @@ fn handwritten() -> Value {
                     "properties": {
                         "title":             { "type": "string", "example": "Sunday Morning Service" },
                         "computed_title":    { "type": "string", "default": "", "description": "Composed title to publish to YouTube. Omit or leave empty to publish `title` instead." },
+                        "title_en":          { "type": "string", "description": "The English sermon title. Omitted on update keeps the stored one." },
+                        "computed_title_en": { "type": "string", "description": "The English line published as the YouTube `en` title localization. Omitted on update keeps the stored one." },
                         "date_time":         { "type": "string", "format": "date-time", "description": "Scheduled date and time" },
                         "speaker":           { "type": "string", "default": "" },
                         "description":       { "type": "string", "default": "" },
@@ -1442,6 +1462,63 @@ fn handwritten() -> Value {
                         },
                         "401": { "description": "Unauthorized — missing or invalid token" },
                         "500": { "description": "Database error" }
+                    }
+                }
+            },
+            "/api/settings/title-template-en": {
+                "get": {
+                    "tags": ["Settings"],
+                    "summary": "Get the English title template",
+                    "description": "The template the editor renders `computedTitleEn` from, the English line published as the YouTube `en` title. Never 404s — an unset key returns the built-in default.",
+                    "operationId": "getTitleTemplateEn",
+                    "responses": {
+                        "200": {
+                            "description": "The stored template, or the default when unset",
+                            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TitleTemplateEn" } } }
+                        },
+                        "401": { "description": "Unauthorized — missing or invalid token" }
+                    }
+                },
+                "put": {
+                    "tags": ["Settings"],
+                    "summary": "Replace the English title template",
+                    "operationId": "setTitleTemplateEn",
+                    "requestBody": {
+                        "required": true,
+                        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TitleTemplateEn" } } }
+                    },
+                    "responses": {
+                        "200": {
+                            "description": "The stored template",
+                            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TitleTemplateEn" } } }
+                        },
+                        "401": { "description": "Unauthorized — missing or invalid token" },
+                        "500": { "description": "Database error" }
+                    }
+                }
+            },
+            "/api/events/translate-title": {
+                "post": {
+                    "tags": ["Events"],
+                    "summary": "Translate a sermon title into English",
+                    "description": "Asks OpenAI (`gpt-5-mini`, with the key of the `openai` connector) for a short English title for a Hungarian sermon title. It changes nothing: the editor puts the answer in `titleEn`, where the operator can edit it before saving.",
+                    "operationId": "translateEventTitle",
+                    "requestBody": {
+                        "required": true,
+                        "content": {
+                            "application/json": {
+                                "schema": { "type": "object", "required": ["title"], "properties": { "title": { "type": "string", "example": "Hálaadó ünnep" } } }
+                            }
+                        }
+                    },
+                    "responses": {
+                        "200": {
+                            "description": "The English title",
+                            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TranslatedTitle" } } }
+                        },
+                        "400": { "description": "`title_empty`, or `transcription_not_configured` when the OpenAI connector has no key" },
+                        "401": { "description": "Unauthorized — missing or invalid token" },
+                        "502": { "description": "OpenAI failed or sent an unusable answer; `error` says why" }
                     }
                 }
             },

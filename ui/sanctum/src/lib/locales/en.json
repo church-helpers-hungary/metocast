@@ -43,7 +43,8 @@
   "common": {
     "errorTitle": "Couldn't load",
     "errorBody": "The core didn't answer. Check the connection and try again.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "starting": "Starting Metocast…"
   },
   "dash": {
     "greetingMorning": "Good morning.",
@@ -237,7 +238,14 @@
       "tooltip": "A scheduled job imports broadcasts made in YouTube Studio and uploads flagged recordings. Add one with a schedule like */5 * * * * and turn on what it should do.",
       "link": "Set up",
       "about": "About scheduled jobs"
-    }
+    },
+    "englishTitle": "English title",
+    "englishTitlePlaceholder": "Thanksgiving",
+    "englishTitleHint": "Shown on YouTube to viewers whose YouTube language is English. Leave empty for no English title.",
+    "translate": "Translate",
+    "translating": "Translating…",
+    "translateFailed": "Could not translate the title",
+    "englishPreview": "English on YouTube"
   },
   "presentations": {
     "title": "Slides",
@@ -468,7 +476,10 @@
       "save": "Save template",
       "reset": "Reset to default",
       "sampleTitle": "(Sunday) Worship Service",
-      "sampleSpeaker": "Pastor Mira Okafor"
+      "sampleSpeaker": "Pastor Mira Okafor",
+      "enSection": "English title template",
+      "enHint": "The YouTube title English-speaking viewers see. {token} is the event's English title.",
+      "enSampleTitle": "(Sunday) Worship Service"
     },
     "eventsRow": {
       "title": "Event settings",

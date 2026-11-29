@@ -130,7 +130,9 @@ end of [TOOLS.md](TOOLS.md).
 ## Safety
 
 Agents act on a live broadcast. Tools that stop or start a stream, stop a recording, delete
-something or transmit an IR command are marked `destructiveHint: true`; a client that asks for
+something, transmit an IR command or send text to OpenAI (`transcripts_cleanup`,
+`events_translate_title`, which drafts an event's [English YouTube title](../features/english-title.md))
+are marked `destructiveHint: true`; a client that asks for
 confirmation on those will do so. Turn on **Read-only** to let an agent observe without touching
 anything.
 

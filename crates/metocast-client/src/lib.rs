@@ -9,7 +9,7 @@ use metocast_core::{
     connectors::ConnectorStatus,
     events::{
         BiblePassage, CreateEvent, Event, EventOrder, EventSummary, OrderItem, SlideFolder,
-        TitleTemplate, UpdateEvent,
+        TitleTemplate, TitleTemplateEn, TranslateTitle, TranslatedTitle, UpdateEvent,
     },
     media::{
         AudioProbe, AudioProbeRequest, AudioRequest, MediaProbe, NudgeRequest, PreviewFrame,
@@ -128,6 +128,7 @@ pub enum ClientError {
 #[derive(Debug, Clone, Default)]
 pub struct ServerSettings {
     pub title_template: String,
+    pub title_template_en: String,
     pub slide_folder: String,
     pub song_slide_folder: String,
 }
@@ -385,13 +386,30 @@ impl MetocastClient {
         self.get_json("api/settings/title-template").await
     }
 
-    /// The Bible-slide and song-slide output folders on the server, and the title template.
+    /// The template of the English line published as the YouTube `en` title.
+    pub async fn title_template_en(&self) -> Result<TitleTemplateEn, ClientError> {
+        self.get_json("api/settings/title-template-en").await
+    }
+
+    /// An English title for a Hungarian sermon title, from the server's OpenAI key.
+    pub async fn translate_title(&self, title: &str) -> Result<String, ClientError> {
+        let url = self.config.endpoint("api/events/translate-title")?;
+        let body = TranslateTitle {
+            title: title.to_string(),
+        };
+        let answer: TranslatedTitle = self.send_json(self.http.post(url).json(&body)).await?;
+        Ok(answer.title_en)
+    }
+
+    /// The Bible-slide and song-slide output folders on the server, and the title templates.
     pub async fn server_settings(&self) -> Result<ServerSettings, ClientError> {
         let template: TitleTemplate = self.get_json("api/settings/title-template").await?;
+        let template_en = self.title_template_en().await?;
         let slides: SlideFolder = self.get_json("api/settings/slide-folder").await?;
         let songs: SlideFolder = self.get_json("api/settings/song-slide-folder").await?;
         Ok(ServerSettings {
             title_template: template.template,
+            title_template_en: template_en.template,
             slide_folder: slides.path,
             song_slide_folder: songs.path,
         })
@@ -409,12 +427,19 @@ impl MetocastClient {
         .await
     }
 
-    /// Saves all three. The server refuses a folder that does not exist.
+    /// Saves them all. The server refuses a folder that does not exist.
     pub async fn save_server_settings(&self, settings: &ServerSettings) -> Result<(), ClientError> {
         self.put_json(
             "api/settings/title-template",
             &TitleTemplate {
                 template: settings.title_template.clone(),
+            },
+        )
+        .await?;
+        self.put_json(
+            "api/settings/title-template-en",
+            &TitleTemplateEn {
+                template: settings.title_template_en.clone(),
             },
         )
         .await?;

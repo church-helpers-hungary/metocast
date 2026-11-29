@@ -120,6 +120,10 @@ pub struct EventRecord {
     pub id: String,
     pub title: String,
     pub computed_title: String,
+    /// The English sermon title.
+    pub title_en: String,
+    /// The English line published as the YouTube `en` title.
+    pub computed_title_en: String,
     pub date_time: String,
     pub speaker: String,
     pub description: String,
@@ -135,6 +139,8 @@ pub struct EventRecord {
 pub struct EventDraftRecord {
     pub title: String,
     pub computed_title: String,
+    pub title_en: String,
+    pub computed_title_en: String,
     /// RFC 3339.
     pub date_time: String,
     pub speaker: String,
@@ -1216,6 +1222,8 @@ pub fn is_portrait_source(source: String) -> bool {
 #[derive(Clone, uniffi::Record)]
 pub struct ServerSettingsRecord {
     pub title_template: String,
+    /// The template of the English YouTube title.
+    pub title_template_en: String,
     /// Where `Generate Slides` writes an event's Bible decks.
     pub slide_folder: String,
     pub song_slide_folder: String,
@@ -1534,6 +1542,22 @@ impl AppleClient {
             .run(async move { client.title_template().await })
             .await?
             .template)
+    }
+
+    /// The template the English YouTube title is rendered from.
+    pub async fn title_template_en(&self) -> Result<String, AppleError> {
+        let client = self.client.clone();
+        Ok(self
+            .run(async move { client.title_template_en().await })
+            .await?
+            .template)
+    }
+
+    /// An English title for a Hungarian sermon title, from the server's OpenAI key.
+    pub async fn translate_title(&self, title: String) -> Result<String, AppleError> {
+        let client = self.client.clone();
+        self.run(async move { client.translate_title(&title).await })
+            .await
     }
 
     pub async fn bible_verses(
@@ -2081,6 +2105,7 @@ impl AppleClient {
             .await?;
         Ok(ServerSettingsRecord {
             title_template: settings.title_template,
+            title_template_en: settings.title_template_en,
             slide_folder: settings.slide_folder,
             song_slide_folder: settings.song_slide_folder,
         })
@@ -2101,6 +2126,7 @@ impl AppleClient {
     ) -> Result<(), AppleError> {
         let settings = metocast_client::ServerSettings {
             title_template: settings.title_template,
+            title_template_en: settings.title_template_en,
             slide_folder: settings.slide_folder,
             song_slide_folder: settings.song_slide_folder,
         };
@@ -2530,6 +2556,8 @@ impl From<Event> for EventRecord {
             id: event.id.to_string(),
             title: event.title,
             computed_title: event.computed_title,
+            title_en: event.title_en,
+            computed_title_en: event.computed_title_en,
             date_time: event.date_time.to_rfc3339(),
             speaker: event.speaker,
             description: event.description,
@@ -2552,6 +2580,8 @@ impl TryFrom<EventDraftRecord> for CreateEvent {
         Ok(Self {
             title: draft.title,
             computed_title: Some(draft.computed_title),
+            title_en: Some(draft.title_en),
+            computed_title_en: Some(draft.computed_title_en),
             date_time,
             speaker: Some(draft.speaker),
             description: Some(draft.description),
@@ -3344,6 +3374,8 @@ mod tests {
         let draft = EventDraftRecord {
             title: "Sunday".to_string(),
             computed_title: "2026.09.20. Sunday".to_string(),
+            title_en: "Sunday service".to_string(),
+            computed_title_en: "2026-09-20 Sunday service".to_string(),
             date_time: "2026-09-20T08:00:00+00:00".to_string(),
             speaker: "Pastor".to_string(),
             description: String::new(),
@@ -3358,6 +3390,8 @@ mod tests {
         };
         let body = serde_json::to_value(CreateEvent::try_from(draft.clone()).unwrap()).unwrap();
         assert_eq!(body["date_time"], "2026-09-20T08:00:00Z");
+        assert_eq!(body["title_en"], "Sunday service");
+        assert_eq!(body["computed_title_en"], "2026-09-20 Sunday service");
         assert_eq!(
             body["connections"],
             serde_json::json!([{"platform": "youtube", "privacy_status": "unlisted"}])

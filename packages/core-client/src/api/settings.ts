@@ -17,6 +17,18 @@ export function setTitleTemplate(template: string): Promise<TitleTemplate> {
   });
 }
 
+/** The template of the English line published as the YouTube `en` title. */
+export function getTitleTemplateEn(): Promise<TitleTemplate> {
+  return apiFetch('/api/settings/title-template-en', TitleTemplateSchema);
+}
+
+export function setTitleTemplateEn(template: string): Promise<TitleTemplate> {
+  return apiFetch('/api/settings/title-template-en', TitleTemplateSchema, {
+    method: 'PUT',
+    body: { template },
+  });
+}
+
 /** Where the core writes generated Bible slide decks. Empty means unconfigured. */
 export function getSlideFolder(): Promise<SlideFolder> {
   return apiFetch('/api/settings/slide-folder', SlideFolderSchema);

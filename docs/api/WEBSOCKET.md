@@ -56,14 +56,14 @@ Connect to `ws://<host>/ws?token=<token>`. Send `{"type": "<command>", …fields
 | `cron_jobs.delete` | `id`* | `DELETE /api/cron-jobs/{id}` |
 | `cron_jobs.list` | — | `GET /api/cron-jobs` |
 | `cron_jobs.update` | `auto_upload`*, `cron_expression`*, `enabled`*, `id`*, `name`*, `pull_youtube`* | `PUT /api/cron-jobs/{id}` |
-| `events.create` | `auto_upload_enabled`, `bible_references`, `computed_title`, `connections`, `date_time`*, `description`, `speaker`, `title`* | `POST /api/events` |
+| `events.create` | `auto_upload_enabled`, `bible_references`, `computed_title`, `computed_title_en`, `connections`, `date_time`*, `description`, `speaker`, `title`*, `title_en` | `POST /api/events` |
 | `events.delete` | `id`* | `DELETE /api/events/{id}` |
 | `events.get` | `id`* | `GET /api/events/{id}` |
 | `events.list` | — | `GET /api/events` |
 | `events.presenter_list` | — | — |
 | `events.stream.start` | `event_id`*, `platform`* | `POST /api/events/{id}/stream/{platform}/start` |
 | `events.stream.stop` | `event_id`*, `platform`* | `POST /api/events/{id}/stream/{platform}/stop` |
-| `events.update` | `auto_upload_enabled`, `bible_references`, `computed_title`, `connections`, `date_time`*, `description`, `id`*, `speaker`, `title`* | `PUT /api/events/{id}` |
+| `events.update` | `auto_upload_enabled`, `bible_references`, `computed_title`, `computed_title_en`, `connections`, `date_time`*, `description`, `id`*, `speaker`, `title`*, `title_en` | `PUT /api/events/{id}` |
 | `middlecontrol.camera.select` | `camera_id`* | — |
 | `middlecontrol.preset.recall` | `camera_id`, `preset`* | — |
 | `middlecontrol.record.start` | `camera_id` | — |

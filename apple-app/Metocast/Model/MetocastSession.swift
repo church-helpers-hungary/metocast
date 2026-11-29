@@ -494,6 +494,26 @@ final class MetocastSession {
         (try? await client.titleTemplate()) ?? Self.defaultTitleTemplate
     }
 
+    func englishTitleTemplate() async -> String {
+        (try? await client.titleTemplateEn()) ?? Self.defaultEnglishTitleTemplate
+    }
+
+    /// The English line published as the YouTube `en` title, rendered with English dates; empty
+    /// when `values.title` (the English title) is, so the video gets no English title.
+    static func englishTitle(_ template: String, _ values: TitleValues) -> String {
+        values.title.trimmingCharacters(in: .whitespaces).isEmpty
+            ? ""
+            : renderTitle(template, values, locale: Locale(identifier: "en"))
+    }
+
+    /// An English title for a Hungarian sermon title; the server asks OpenAI and stores nothing.
+    func translateTitle(_ title: String) async throws -> String {
+        try await client.translateTitle(title: title)
+    }
+
+    /// `metocast_core::events::DEFAULT_TITLE_TEMPLATE_EN`, for when the server can't be asked.
+    static let defaultEnglishTitleTemplate = "{date|YYYY-MM-DD} {title}[ | Text: {textus}][ | Reading: {leckio}][ | {speaker}]"
+
     /// `metocast_core::events::DEFAULT_TITLE_TEMPLATE`, for when the server can't be asked.
     static let defaultTitleTemplate = "{date|YYYY.MM.DD.} {title}[ | Textus: {textus}][ Lekció: {leckio}][ | {speaker}]"
 

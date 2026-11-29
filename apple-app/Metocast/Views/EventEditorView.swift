@@ -16,6 +16,9 @@ struct EventEditorView: View {
     private let onSaved: (EventRecord) -> Void
 
     @State private var title: String
+    @State private var titleEn: String
+    @State private var templateEn = MetocastSession.defaultEnglishTitleTemplate
+    @State private var isTranslating = false
     @State private var date: Date
     @State private var speaker: String
     @State private var textus: String
@@ -44,6 +47,7 @@ struct EventEditorView: View {
         self.onSaved = onSaved
         let reference = { (type: String) in event?.bibleReferences.first { $0.referenceType == type }?.reference ?? "" }
         _title = State(initialValue: event?.title ?? "")
+        _titleEn = State(initialValue: event?.titleEn ?? "")
         // A new event starts at the next Sunday service, 10:00, like Sanctum and Classic (weekday 1 is Sunday).
         _date = State(initialValue: event?.date
             ?? Calendar.current.nextDate(
@@ -68,6 +72,12 @@ struct EventEditorView: View {
 
     private var publishedTitle: String {
         renderTitle(template, TitleValues(date: date, title: title, textus: textus, leckio: leckio, speaker: speaker))
+    }
+
+    private var englishTitle: String {
+        MetocastSession.englishTitle(
+            templateEn, TitleValues(date: date, title: titleEn, textus: textus, leckio: leckio, speaker: speaker)
+        )
     }
 
     /// What no enabled scheduled job does yet, of what this event relies on.
@@ -137,6 +147,16 @@ struct EventEditorView: View {
         Form {
             Section {
                 TextField("Title", text: $title)
+                HStack {
+                    TextField("English Title", text: $titleEn)
+                    if isTranslating {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Translate", action: translate)
+                            .pointingHand()
+                            .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
                 TextField("Speaker", text: $speaker)
                     #if os(iOS)
                     .textInputAutocapitalization(.words)
@@ -149,6 +169,15 @@ struct EventEditorView: View {
                     if publishedTitle.count > 100 {
                         Text("YouTube titles can be at most 100 characters; this one has \(publishedTitle.count).")
                             .foregroundStyle(.red)
+                    }
+                    if englishTitle.isEmpty {
+                        Text("Add an English title to show viewers whose YouTube language is English.")
+                    } else {
+                        Text("English: \(englishTitle)")
+                        if englishTitle.count > 100 {
+                            Text("The English title has \(englishTitle.count) characters; YouTube allows 100.")
+                                .foregroundStyle(.red)
+                        }
                     }
                 }
             }
@@ -232,6 +261,7 @@ struct EventEditorView: View {
         // Switches on both platforms; the Mac would otherwise draw checkboxes.
         .toggleStyle(.switch)
         .task { template = await model.session?.titleTemplate() ?? template }
+        .task { templateEn = await model.session?.englishTitleTemplate() ?? templateEn }
         .task { jobs = try? await model.session?.cronJobs() }
         .task(id: textusLookup) { await lookUp(textusLookup) }
         .task(id: leckioLookup) { await lookUp(leckioLookup) }
@@ -317,6 +347,21 @@ struct EventEditorView: View {
         }
     }
 
+    /// Fills the English title from the Hungarian one; the operator can still edit it.
+    private func translate() {
+        guard let session = model.session else { return }
+        isTranslating = true
+        error = nil
+        Task {
+            defer { isTranslating = false }
+            do {
+                titleEn = try await session.translateTitle(title.trimmingCharacters(in: .whitespaces))
+            } catch {
+                self.error = error.metocastMessage
+            }
+        }
+    }
+
     private func save() {
         guard canSave, let session = model.session else { return }
         isSaving = true
@@ -331,6 +376,8 @@ struct EventEditorView: View {
             let draft = EventDraftRecord(
                 title: title.trimmingCharacters(in: .whitespaces),
                 computedTitle: publishedTitle,
+                titleEn: titleEn.trimmingCharacters(in: .whitespaces),
+                computedTitleEn: englishTitle,
                 dateTime: date.ISO8601Format(),
                 speaker: speaker.trimmingCharacters(in: .whitespaces),
                 description: summary.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -525,6 +572,14 @@ struct EventReadingSection: View {
             let draft = EventDraftRecord(
                 title: event.title,
                 computedTitle: renderTitle(await session.titleTemplate(), values),
+                titleEn: event.titleEn,
+                computedTitleEn: MetocastSession.englishTitle(
+                    await session.englishTitleTemplate(),
+                    TitleValues(
+                        date: values.date, title: event.titleEn,
+                        textus: values.textus, leckio: values.leckio, speaker: values.speaker
+                    )
+                ),
                 dateTime: event.dateTime,
                 speaker: event.speaker,
                 description: event.description,

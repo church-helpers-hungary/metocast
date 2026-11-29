@@ -537,6 +537,9 @@ the RØDECaster source.
 - **YouTube live captions:** with **Live YouTube captions** on, new broadcasts use HTTP-POST captions
   and each line is posted to the stream's caption ingestion URL, timed to the speech. The URL is
   read from YouTube, or pasted as an override.
+- **English title:** each event can carry an English title, typed or filled by **Translate**
+  (OpenAI), that YouTube shows to viewers whose YouTube language is English. See
+  [docs/features/english-title.md](docs/features/english-title.md).
 - **Final video:** with **Caption finished uploads** on, or `POST /api/recordings/{id}/captions`,
   the exported file is played to the model at 1×. Cue starts are snapped to speech onsets, and the
   WebVTT is uploaded as the "English" track (`captions` job queue). Download it from

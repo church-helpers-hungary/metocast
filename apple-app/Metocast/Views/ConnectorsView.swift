@@ -212,7 +212,7 @@ struct ConnectorFormView: View {
             }
         }
         .overlay {
-            if isLoading { ProgressView() }
+            if isLoading { ProgressView().controlSize(.extraLarge) }
         }
         .task(id: connector) { await load() }
         // Leaving saves, like System Settings: it is the one hook the Mac sidebar, iOS Back and

@@ -35,6 +35,13 @@ export const Large: Story = {
   },
 };
 
+export const Splash: Story = {
+  args: {
+    label: "Betöltés",
+    size: 96,
+  },
+};
+
 /** The component beside the reference declarations its values were taken from. */
 export const Anatomy_: Story = {
   name: 'Anatomy & reference',

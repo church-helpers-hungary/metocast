@@ -519,14 +519,14 @@
   },
   "Spinner": {
     "purpose": "That something is happening, when how long it will take is not known. Work whose extent is known belongs in a `ProgressBar`.",
-    "anatomy": "A ring in the control colour with a leading arc in ink, rotating.",
-    "variants": "None.",
-    "states": "Spinning; stilled under reduced motion, where the ring stays drawn and the label keeps announcing.",
+    "anatomy": "The app icon's rose: six translucent petals that blend where they overlap, around a white centre.",
+    "variants": "Chosen by `size`, not by a prop. Below 64px it is the spinner: light runs round the petals while the rose slowly turns. From 64px it is the splash: the petals fold into the centre and open again in a ripple, and the centre breathes.",
+    "states": "Animating; stilled under reduced motion, where the whole rose stays drawn and the label keeps announcing.",
     "keyboard": "Not interactive.",
     "aria": "`role=\"status\"` with a polite live region carrying the required `label`, so the wait is announced rather than only drawn.",
-    "noReference": "None. The reference has no loading indicator. The ring takes the control-contrast boundary its filled fields use, and the arc takes ink.",
+    "noReference": "None. The reference has no loading indicator. The mark is the app icon, so its petal colours are the icon's artwork, written in the markup as `FlameMark` writes its own.",
     "criteria": [
-      "Under reduced motion the ring stops rotating; the status region is what still reports the work."
+      "Under reduced motion the rose stops moving; the status region is what still reports the work."
     ]
   },
   "Stat": {

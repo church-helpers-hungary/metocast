@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <title>Metocast Prism Rose iOS Icon</title>
+  <desc>Full-bleed square for iOS, which applies its own corner mask.</desc>
+  <g style="isolation:isolate">
+  <rect width="1024" height="1024" fill="#142a63"/>
+  <g style="mix-blend-mode:screen" fill-opacity="0.85">
+    <circle cx="662" cy="512" r="170" fill="#FF4D5E" style="mix-blend-mode:screen"/>
+    <circle cx="587" cy="642" r="170" fill="#FF9F1C" style="mix-blend-mode:screen"/>
+    <circle cx="437" cy="642" r="170" fill="#FFD23F" style="mix-blend-mode:screen"/>
+    <circle cx="362" cy="512" r="170" fill="#3DDC84" style="mix-blend-mode:screen"/>
+    <circle cx="437" cy="382" r="170" fill="#22C3F0" style="mix-blend-mode:screen"/>
+    <circle cx="587" cy="382" r="170" fill="#8B5CF6" style="mix-blend-mode:screen"/>
+  </g>
+  <circle cx="512" cy="512" r="64" fill="#FFFFFF"/>
+</g>
+</svg>

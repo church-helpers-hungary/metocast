@@ -90,6 +90,7 @@ struct EventDetailView: View {
     @State private var privacy = "public"
     @State private var autoUpload = true
     @State private var template = MetocastSession.defaultTitleTemplate
+    @State private var templateEn = MetocastSession.defaultEnglishTitleTemplate
     @State private var jobs: [CronJobRecord]?
     @State private var isInitialized = false
     @State private var isSaving = false
@@ -115,6 +116,15 @@ struct EventDetailView: View {
     private var publishedTitle: String {
         let reference = { (type: String) in event?.bibleReferences.first { $0.referenceType == type }?.reference ?? "" }
         return renderTitle(template, TitleValues(date: date, title: title, textus: reference("textus"), leckio: reference("leckio"), speaker: speaker))
+    }
+
+    /// The stored English title, re-rendered so a new date or speaker reaches the English line too.
+    private var englishTitle: String {
+        let reference = { (type: String) in event?.bibleReferences.first { $0.referenceType == type }?.reference ?? "" }
+        return MetocastSession.englishTitle(
+            templateEn,
+            TitleValues(date: date, title: event?.titleEn ?? "", textus: reference("textus"), leckio: reference("leckio"), speaker: speaker)
+        )
     }
 
     private var saveKey: String {
@@ -211,6 +221,7 @@ struct EventDetailView: View {
             await saveEvent()
         }
         .task { template = await model.session?.titleTemplate() ?? template }
+        .task { templateEn = await model.session?.englishTitleTemplate() ?? templateEn }
         .task { jobs = try? await model.session?.cronJobs() }
     }
 
@@ -388,6 +399,8 @@ struct EventDetailView: View {
         let draft = EventDraftRecord(
             title: cleanTitle,
             computedTitle: publishedTitle,
+            titleEn: event.titleEn,
+            computedTitleEn: englishTitle,
             dateTime: date.ISO8601Format(),
             speaker: speaker.trimmingCharacters(in: .whitespaces),
             description: summaryText.trimmingCharacters(in: .whitespacesAndNewlines),

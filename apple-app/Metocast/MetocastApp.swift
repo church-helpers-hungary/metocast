@@ -60,6 +60,8 @@ private struct RootView: View {
         Group {
             if model.mode == nil {
                 SetupView()
+            } else if model.mode == .client && model.session == nil {
+                RoseSplash()
             } else {
                 #if os(macOS)
                 MacRootView()
@@ -68,6 +70,7 @@ private struct RootView: View {
                 #endif
             }
         }
+        .progressViewStyle(RoseProgressViewStyle())
         .task { await model.resume() }
         .onOpenURL { model.open($0) }
         .onChange(of: scenePhase) { _, phase in

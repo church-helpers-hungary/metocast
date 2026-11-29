@@ -55,6 +55,14 @@ pub struct Event {
     #[serde(default)]
     #[serde(alias = "computed_title")]
     pub computed_title: String,
+    /// The English sermon title, typed or filled by `POST /api/events/translate-title`.
+    #[serde(default)]
+    #[serde(alias = "title_en")]
+    pub title_en: String,
+    /// The English line published to YouTube as the `en` localization; empty publishes none.
+    #[serde(default)]
+    #[serde(alias = "computed_title_en")]
+    pub computed_title_en: String,
     #[serde(alias = "date_time")]
     pub date_time: DateTime<Utc>,
     pub speaker: String,
@@ -83,6 +91,14 @@ impl Event {
         } else {
             &self.computed_title
         }
+    }
+
+    /// The English title for YouTube, or `None` when the event has none.
+    pub fn published_title_en(&self) -> Option<&str> {
+        [&self.computed_title_en, &self.title_en]
+            .into_iter()
+            .map(|title| title.trim())
+            .find(|title| !title.is_empty())
     }
 }
 
@@ -154,6 +170,37 @@ impl Default for TitleTemplate {
     }
 }
 
+/// The English line's template; `{title}` there is the event's `title_en`.
+pub const DEFAULT_TITLE_TEMPLATE_EN: &str =
+    "{date|YYYY-MM-DD} {title}[ | Text: {textus}][ | Reading: {leckio}][ | {speaker}]";
+
+/// `title_template_en` in `app_settings`, served by `/api/settings/title-template-en`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TitleTemplateEn {
+    pub template: String,
+}
+
+impl Default for TitleTemplateEn {
+    fn default() -> Self {
+        Self {
+            template: DEFAULT_TITLE_TEMPLATE_EN.to_string(),
+        }
+    }
+}
+
+/// `POST /api/events/translate-title`: the Hungarian sermon title to translate.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TranslateTitle {
+    pub title: String,
+}
+
+/// Its answer, for the editor's `titleEn` field.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslatedTitle {
+    pub title_en: String,
+}
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct SlideFolder {
     #[serde(default)]
@@ -178,6 +225,10 @@ pub struct CreateBibleReference {
 pub struct CreateEvent {
     pub title: String,
     pub computed_title: Option<String>,
+    #[serde(default)]
+    pub title_en: Option<String>,
+    #[serde(default)]
+    pub computed_title_en: Option<String>,
     pub date_time: DateTime<Utc>,
     pub speaker: Option<String>,
     pub description: Option<String>,
@@ -191,6 +242,24 @@ pub type UpdateEvent = CreateEvent;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn english_title_prefers_the_rendered_line_and_is_none_when_blank() {
+        let mut event: Event = serde_json::from_value(serde_json::json!({
+            "id": Uuid::nil(), "title": "Hálaadó ünnep", "dateTime": "2026-11-15T09:00:00Z",
+            "speaker": "", "description": "", "autoUploadEnabled": false,
+            "createdAt": "2026-11-15T09:00:00Z", "updatedAt": "2026-11-15T09:00:00Z",
+            "connections": [], "bibleReferences": [],
+        }))
+        .unwrap();
+        assert_eq!(event.published_title_en(), None);
+        event.title_en = "Thanksgiving".to_string();
+        assert_eq!(event.published_title_en(), Some("Thanksgiving"));
+        event.computed_title_en = "2026-11-15 Thanksgiving ".to_string();
+        assert_eq!(event.published_title_en(), Some("2026-11-15 Thanksgiving"));
+        event.computed_title_en = "  ".to_string();
+        assert_eq!(event.published_title_en(), Some("Thanksgiving"));
+    }
 
     #[test]
     fn event_wire_format_stays_camel_case() {

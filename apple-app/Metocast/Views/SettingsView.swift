@@ -288,6 +288,14 @@ private struct SlidesSettingsSection: View {
                     .multilineTextAlignment(.trailing)
                     .labelsHidden()
                 }
+                LabeledContent("English Title Template") {
+                    TextField("English Title Template", text: Binding(
+                        get: { current.titleTemplateEn },
+                        set: { current.titleTemplateEn = $0; binding.wrappedValue = current }
+                    ))
+                    .multilineTextAlignment(.trailing)
+                    .labelsHidden()
+                }
                 LabeledContent("Bible Slides Folder") {
                     TextField("Bible Slides Folder", text: Binding(
                         get: { current.slideFolder },
@@ -315,7 +323,7 @@ private struct SlidesSettingsSection: View {
         } header: {
             Text("Slides & Events")
         } footer: {
-            Text("Folders are paths on the server's Mac. Generated decks are written there.")
+            Text("Folders are paths on the server's Mac. Generated decks are written there. The English title template builds the YouTube title English-speaking viewers see, with the event's English title as {title}.")
         }
         .task { await load() }
     }

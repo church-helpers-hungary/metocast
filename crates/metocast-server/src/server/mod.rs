@@ -10,6 +10,7 @@ pub mod ppt;
 pub mod presenter;
 pub mod redact;
 pub mod routes;
+pub mod title_translation;
 pub mod websocket;
 pub mod welcome;
 pub mod ws_client;
@@ -793,6 +794,14 @@ pub async fn build_and_serve(options: ServerOptions) -> anyhow::Result<()> {
         .route(
             "/settings/title-template",
             get(routes::get_title_template).put(routes::set_title_template),
+        )
+        .route(
+            "/settings/title-template-en",
+            get(routes::get_title_template_en).put(routes::set_title_template_en),
+        )
+        .route(
+            "/events/translate-title",
+            post(title_translation::translate_title_route),
         )
         .route(
             "/settings/record-button",

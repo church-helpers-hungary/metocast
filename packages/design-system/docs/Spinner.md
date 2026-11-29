@@ -6,7 +6,7 @@ That something is happening, when how long it will take is not known. Work whose
 
 ## Anatomy
 
-A ring in the control colour with a leading arc in ink, rotating.
+The app icon's rose: six translucent petals that blend where they overlap, around a white centre.
 
 ## Props
 
@@ -17,20 +17,19 @@ A ring in the control colour with a leading arc in ink, rotating.
 
 ## Variants
 
-None.
+Chosen by `size`, not by a prop. Below 64px it is the spinner: light runs round the petals while the rose slowly turns. From 64px it is the splash: the petals fold into the centre and open again in a ripple, and the centre breathes.
 
 ## States
 
-Spinning; stilled under reduced motion, where the ring stays drawn and the label keeps announcing.
+Animating; stilled under reduced motion, where the whole rose stays drawn and the label keeps announcing.
 
 ## Tokens consumed
 
 | Token | Resolves to |
 | --- | --- |
-| `--border-control` | `#857c68 / #716b5c` |
+| `--i` | `—` |
+| `--motion-ease-standard` | `cubic-bezier(0.32, 0.72, 0, 1)` |
 | `--motion-pulse` | `1.8s` |
-| `--text-primary` | `#1c1a16 / #ede6d6` |
-| `--ui-border-emphasis` | `2px` |
 
 Every value resolves through a semantic or component token; `scripts/check-fidelity.mjs` fails on a literal.
 
@@ -49,11 +48,11 @@ Not interactive.
 - No meaning carried by colour alone.
 - Legible and operable at a 360px viewport and at desktop width, and at 200% zoom.
 - Interactive targets at least 44 × 44px on touch-capable viewports.
-- Under reduced motion the ring stops rotating; the status region is what still reports the work.
+- Under reduced motion the rose stops moving; the status region is what still reports the work.
 
 ## Reference correspondence
 
-None. The reference has no loading indicator. The ring takes the control-contrast boundary its filled fields use, and the arc takes ink.
+None. The reference has no loading indicator. The mark is the app icon, so its petal colours are the icon's artwork, written in the markup as `FlameMark` writes its own.
 
 ## Recorded deviations
 

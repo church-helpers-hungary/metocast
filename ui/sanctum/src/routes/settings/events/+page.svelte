@@ -13,12 +13,15 @@
   import {
     getTitleTemplate,
     setTitleTemplate,
+    getTitleTemplateEn,
+    setTitleTemplateEn,
     getSlideFolder,
     setSlideFolder,
     renderTitle,
     pickDirectory,
     hostCapabilities,
     DEFAULT_TITLE_TEMPLATE,
+    DEFAULT_TITLE_TEMPLATE_EN,
     TITLE_VARIABLES,
   } from '@metocast/core-client';
   import { appMode } from '$lib/core';
@@ -30,6 +33,8 @@
 
   let template = $state(DEFAULT_TITLE_TEMPLATE);
   let templateSaving = $state(false);
+  let templateEn = $state(DEFAULT_TITLE_TEMPLATE_EN);
+  let templateEnSaving = $state(false);
   let folder = $state('');
   let folderDraft = $state('');
   let folderSaving = $state(false);
@@ -55,6 +60,20 @@
     ),
   );
 
+  const templateEnPreview = $derived(
+    renderTitle(
+      templateEn,
+      {
+        date: new Date(2026, 7, 9, 10, 0),
+        title: $_('settings.template.enSampleTitle'),
+        textus: 'Zsolt 128,1',
+        leckio: '128. Zsolt',
+        speaker: $_('settings.template.sampleSpeaker'),
+      },
+      'en',
+    ),
+  );
+
   function toast(title: string, tone: 'ok' | 'error', body?: string) {
     pushToast({ kind: $_('screens.eventSettings.title'), source: 'Core', title, tone, body });
   }
@@ -68,6 +87,19 @@
       toast($_('eventSettings.saveFailed'), 'error', String(e));
     } finally {
       templateSaving = false;
+    }
+  }
+
+  async function saveTemplateEn() {
+    templateEnSaving = true;
+    try {
+      templateEn = (await setTitleTemplateEn(templateEn.trim() || DEFAULT_TITLE_TEMPLATE_EN))
+        .template;
+      toast($_('eventSettings.templateSaved'), 'ok');
+    } catch (e) {
+      toast($_('eventSettings.saveFailed'), 'error', String(e));
+    } finally {
+      templateEnSaving = false;
     }
   }
 
@@ -100,6 +132,8 @@
 
   onMount(async () => {
     template = (await getTitleTemplate().catch(() => null))?.template || DEFAULT_TITLE_TEMPLATE;
+    templateEn =
+      (await getTitleTemplateEn().catch(() => null))?.template || DEFAULT_TITLE_TEMPLATE_EN;
     folder = (await getSlideFolder().catch(() => null))?.path ?? '';
     folderDraft = folder;
   });
@@ -198,6 +232,39 @@
           {$_('settings.template.save')}
         </Button>
         <Button compact onclick={() => (template = DEFAULT_TITLE_TEMPLATE)}>
+          {$_('settings.template.reset')}
+        </Button>
+      </div>
+    </form>
+  </List>
+
+  <SectionLabel hint={$_('settings.template.enHint', { values: { token: '{title}' } })}>
+    {$_('settings.template.enSection')}
+  </SectionLabel>
+  <List>
+    <form
+      class="draft"
+      onsubmit={(e) => {
+        e.preventDefault();
+        void saveTemplateEn();
+      }}
+    >
+      <Field
+        label={$_('settings.template.field')}
+        bind:value={templateEn}
+        placeholder={DEFAULT_TITLE_TEMPLATE_EN}
+      />
+      <TitlePreview
+        label={$_('editor.englishPreview')}
+        text={templateEnPreview}
+        count={`${templateEnPreview.length}/${TITLE_LIMIT}`}
+        warn={templateEnPreview.length > TITLE_LIMIT - 10}
+      />
+      <div class="template-actions">
+        <Button type="submit" variant="primary" compact disabled={templateEnSaving}>
+          {$_('settings.template.save')}
+        </Button>
+        <Button compact onclick={() => (templateEn = DEFAULT_TITLE_TEMPLATE_EN)}>
           {$_('settings.template.reset')}
         </Button>
       </div>
