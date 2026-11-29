@@ -800,6 +800,11 @@ impl MetocastClient {
             .await
     }
 
+    /// The newest 100 recordings of every event, each with its event's title and uploads.
+    pub async fn all_recordings(&self) -> Result<Vec<Recording>, ClientError> {
+        self.get_json("api/recordings").await
+    }
+
     /// Marks one recording to be uploaded to `platforms` ("youtube", "facebook").
     pub async fn flag_upload(
         &self,

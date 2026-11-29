@@ -224,6 +224,11 @@ private struct MacRootView: View {
                     ToolbarItem { MediaJobsButton(session: session) }
                     ToolbarSpacer(.fixed)
                 }
+                // So do uploads, however they were started.
+                if !session.activeUploads.isEmpty {
+                    ToolbarItem { UploadsButton(session: session) }
+                    ToolbarSpacer(.fixed)
+                }
             }
             ToolbarItem { NewEventButton() }
         }

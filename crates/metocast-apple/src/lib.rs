@@ -1204,8 +1204,26 @@ pub struct RecordingRecord {
     pub uploadable: bool,
     pub uploaded: bool,
     pub video_url: Option<String>,
-    /// "youtube: uploading 12%", one per platform that has started.
-    pub upload_states: Vec<String>,
+    /// The event it is filed under, and that event's title when the list was across events.
+    pub event_id: Option<String>,
+    pub event_title: Option<String>,
+    pub file_path: String,
+    /// One per platform it was flagged for.
+    pub uploads: Vec<UploadRecord>,
+}
+
+/// One platform's upload of a recording.
+#[derive(Clone, uniffi::Record)]
+pub struct UploadRecord {
+    pub platform: String,
+    /// `pending`, `uploading`, `paused`, `completed` or `failed`.
+    pub state: String,
+    pub progress_bytes: i64,
+    pub total_bytes: i64,
+    pub video_url: Option<String>,
+    pub error: Option<String>,
+    /// RFC 3339 in whole seconds, UTC; when the server last moved it.
+    pub updated_at: Option<String>,
 }
 
 /// The part of `active` a portrait copy keeps, for the viewer's frame.
@@ -1445,6 +1463,23 @@ pub enum AppleEvent {
         state: String,
         progress: f64,
         error: Option<String>,
+    },
+    /// Bytes sent so far for one platform's upload of a recording.
+    UploadProgress {
+        recording_id: String,
+        platform: String,
+        progress_bytes: i64,
+        total_bytes: i64,
+    },
+    UploadCompleted {
+        recording_id: String,
+        platform: String,
+        video_url: String,
+    },
+    UploadFailed {
+        recording_id: String,
+        platform: String,
+        error: String,
     },
     Unknown,
 }
@@ -2073,6 +2108,15 @@ impl AppleClient {
         let id = parse_id(&event_id)?;
         let client = self.client.clone();
         let recordings = self.run(async move { client.recordings(id).await }).await?;
+        Ok(recordings.into_iter().map(Into::into).collect())
+    }
+
+    /// The newest 100 recordings of every event, with their event and uploads.
+    pub async fn all_recordings(&self) -> Result<Vec<RecordingRecord>, AppleError> {
+        let client = self.client.clone();
+        let recordings = self
+            .run(async move { client.all_recordings().await })
+            .await?;
         Ok(recordings.into_iter().map(Into::into).collect())
     }
 
@@ -2994,17 +3038,6 @@ impl From<UntrackedRecording> for UntrackedRecordingRecord {
     }
 }
 
-/// " 42%" for an upload of known size, empty otherwise. The nearest whole percent, in integers so
-/// no float cast is involved; a count past the total reads as 100%.
-fn progress_label(progress_bytes: i64, total_bytes: i64) -> String {
-    if total_bytes <= 0 {
-        return String::new();
-    }
-    let done = i128::from(progress_bytes.max(0)) * 100;
-    let total = i128::from(total_bytes);
-    format!(" {}%", ((done + total / 2) / total).min(100))
-}
-
 impl From<Recording> for RecordingRecord {
     fn from(recording: Recording) -> Self {
         Self {
@@ -3017,12 +3050,23 @@ impl From<Recording> for RecordingRecord {
             uploadable: recording.uploadable,
             uploaded: recording.uploaded,
             video_url: recording.video_url,
-            upload_states: recording
+            event_id: recording.event_id.map(|id| id.to_string()),
+            event_title: recording.event_title,
+            file_path: recording.file_path,
+            uploads: recording
                 .uploads
                 .into_iter()
-                .map(|upload| {
-                    let percent = progress_label(upload.progress_bytes, upload.total_bytes);
-                    format!("{}: {}{percent}", upload.platform, upload.state)
+                .map(|upload| UploadRecord {
+                    platform: upload.platform,
+                    state: upload.state,
+                    progress_bytes: upload.progress_bytes,
+                    total_bytes: upload.total_bytes,
+                    video_url: upload.video_url,
+                    error: upload.error,
+                    // Whole seconds, which Swift's default ISO 8601 parser reads.
+                    updated_at: upload
+                        .updated_at
+                        .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
                 })
                 .collect(),
         }
@@ -3293,6 +3337,35 @@ impl From<ServerEvent> for AppleEvent {
             ServerEvent::PptIndexState { indexing, pending } => Self::SlideIndexState {
                 pending: if indexing { pending.max(1) } else { 0 },
             },
+            ServerEvent::UploadProgress {
+                recording_id,
+                platform,
+                progress_bytes,
+                total_bytes,
+            } => Self::UploadProgress {
+                recording_id: recording_id.to_string(),
+                platform,
+                progress_bytes,
+                total_bytes,
+            },
+            ServerEvent::UploadCompleted {
+                recording_id,
+                platform,
+                video_url,
+            } => Self::UploadCompleted {
+                recording_id: recording_id.to_string(),
+                platform,
+                video_url,
+            },
+            ServerEvent::UploadFailed {
+                recording_id,
+                platform,
+                error,
+            } => Self::UploadFailed {
+                recording_id: recording_id.to_string(),
+                platform,
+                error,
+            },
             ServerEvent::TranscriptCleanupState { progress } => Self::TranscriptCleanup {
                 session_id: progress.session_id.to_string(),
                 state: progress.state.as_str().to_string(),
@@ -3366,19 +3439,6 @@ pub fn bridge_version() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn upload_progress_reads_as_the_nearest_whole_percent() {
-        assert_eq!(progress_label(0, 0), "");
-        assert_eq!(progress_label(5, -1), "");
-        assert_eq!(progress_label(0, 200), " 0%");
-        assert_eq!(progress_label(1, 3), " 33%");
-        assert_eq!(progress_label(2, 3), " 67%");
-        assert_eq!(progress_label(200, 200), " 100%");
-        assert_eq!(progress_label(900, 200), " 100%");
-        assert_eq!(progress_label(-4, 200), " 0%");
-        assert_eq!(progress_label(i64::MAX, i64::MAX), " 100%");
-    }
 
     #[test]
     fn drafts_become_the_create_event_body_the_server_reads() {

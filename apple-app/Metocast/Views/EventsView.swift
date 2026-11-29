@@ -477,10 +477,12 @@ private struct RecordingsSection: View {
                             Text(detail(recording))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
-                            ForEach(recording.uploadStates, id: \.self) { state in
-                                Text(state).font(.subheadline).foregroundStyle(.secondary)
+                            if let session = model.session {
+                                ForEach(session.uploads(of: recording), id: \.platform) { upload in
+                                    UploadStatusRow(session: session, recording: recording, upload: upload)
+                                }
                             }
-                            if let link = recording.videoUrl.flatMap(URL.init(string:)) {
+                            if recording.uploads.isEmpty, let link = recording.videoUrl.flatMap(URL.init(string:)) {
                                 Link("Watch", destination: link).font(.subheadline)
                             } else if !recording.uploadable, let session = model.session {
                                 UploadChoices(session: session, eventId: eventId, recordings: [recording]) {
@@ -498,7 +500,8 @@ private struct RecordingsSection: View {
                 }
             }
         }
-        .task(id: eventId) { await load() }
+        // An upload started, ended or failed anywhere: reload, since it may be one of these.
+        .task(id: "\(eventId) \(model.session?.uploadsRevision ?? 0)") { await load() }
     }
 
     /// "1.2 GB · 1h 0m · obs" — what the operator checks before uploading.
@@ -512,7 +515,6 @@ private struct RecordingsSection: View {
             parts.append(duration.formatted(.units(allowed: [.hours, .minutes], width: .narrow)))
         }
         if !recording.source.isEmpty { parts.append(recording.source) }
-        if recording.uploadable && !recording.uploaded { parts.append(String(localized: "queued for upload")) }
         return parts.joined(separator: " · ")
     }
 
