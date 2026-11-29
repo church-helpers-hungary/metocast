@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 #[cfg(target_os = "macos")]
 use tauri::WebviewWindow;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 use tauri::ipc::Channel;
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{Runtime, command};

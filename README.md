@@ -64,8 +64,10 @@ any other client. Client devices connect by address and token, or by opening the
 `metocast://connect` link that the Mac's Settings shows as a QR code. Every screen that hands out an address shows
 both the LAN IP link and the `.local` one, each copyable; see
 [web presenter and network links](docs/features/web-presenter-links.md).
-To put the app on an iPhone or iPad (TestFlight, or Xcode for a quick try), see
-[installing on iPhone and iPad](docs/features/install-iphone-ipad.md).
+To put the app on an iPhone or iPad (App Store, TestFlight, or Xcode for a quick try), see
+[installing on iPhone and iPad](docs/features/install-iphone-ipad.md); for Android phones and
+tablets, see [installing on Android](docs/features/install-android.md); for a notarized Mac
+download, see [releasing the Mac app](docs/features/install-mac.md).
 
 ```bash
 ./scripts/build-apple.sh   # once, and after Rust bridge changes: the app links this XCFramework
@@ -106,7 +108,8 @@ adopt the first camera when unconfigured; Broadlink discovery saves devices in t
 so its panel shows saved devices and provides a refresh button.
 
 Building the server needs `cmake` (`brew install cmake`). The Mac app is not sandboxed, because
-the server spawns PostgreSQL and listens on the network.
+the server spawns PostgreSQL and listens on the network, so it ships as a notarized Developer ID
+download rather than through the Mac App Store.
 
 Every Mac build embeds `braw-decode`, so the app can develop `.braw` clips. A Mac with Blackmagic
 RAW installed compiles it; anything else, GitHub's runners included, uses the committed
@@ -535,8 +538,12 @@ the RØDECaster source.
 - **Viewers:** open `/transcript` on any phone (no login; it is read-only, and follows the system
   light or dark appearance). `/transcript?overlay=1` is a transparent two-line source for OBS.
 - **YouTube live captions:** with **Live YouTube captions** on, new broadcasts use HTTP-POST captions
-  and each line is posted to the stream's caption ingestion URL, timed to the speech. The URL is
-  read from YouTube, or pasted as an override.
+  and each line is posted to the caption ingestion URL of the stream bound to the event's
+  broadcast, timed to the speech. Until the broadcast is bound (it is bound when it goes live), the
+  channel's first stream is used and the lookup (broadcast included) is repeated every 30 s. When no
+  stream takes HTTP captions, captions count as failed rather than going elsewhere. A pasted URL overrides
+  the lookup. Each transcript records how many captions were delivered and failed, the last error
+  and the stream used, shown in the stored transcript.
 - **English title:** each event can carry an English title, typed or filled by **Translate**
   (OpenAI), that YouTube shows to viewers whose YouTube language is English. See
   [docs/features/english-title.md](docs/features/english-title.md).

@@ -1,5 +1,5 @@
 -- ============================================================
--- 031_event_english_title.sql
+-- 032_event_english_title.sql
 -- The English title published to YouTube as the video's `en`
 -- localization. `title_en` is what the operator typed or the AI
 -- filled; `computed_title_en` is the line rendered from the

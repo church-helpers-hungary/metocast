@@ -31,6 +31,6 @@ mod tests {
             .iter()
             .map(|migration| migration.version)
             .collect::<Vec<_>>();
-        assert_eq!(versions, (1..=31).collect::<Vec<_>>());
+        assert_eq!(versions, (1..=32).collect::<Vec<_>>());
     }
 }
