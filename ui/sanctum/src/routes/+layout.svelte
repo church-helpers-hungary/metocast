@@ -15,6 +15,7 @@
     NotificationCentre,
     Dialog,
     Button,
+    Spinner,
   } from '@metocast/design-system';
   import { initCore } from '$lib/core';
   import { initScheme } from '$lib/scheme.svelte';
@@ -113,179 +114,187 @@
 {:else}
   <div class="titlebar" data-tauri-drag-region aria-hidden="true"></div>
 
-{#if phase === 'setup'}
-  <Setup connect={pendingLink} />
-{:else if phase === 'app'}
-  {#snippet connectorGlyph(t: Notification)}
-    {#if t.brand}
-      <Glyph size={34} label={t.source}>
-        {#snippet mark()}<svg
-            viewBox={t.brandBox ?? '0 0 24 24'}
-            width="19"
-            height="19"
-            fill="currentColor"
-            aria-hidden="true"><path d={t.brand} /></svg
-          >{/snippet}
-      </Glyph>
-    {:else}
-      <Glyph char={t.source.charAt(0)} size={34} />
+  {#if phase === 'loading'}
+    <div class="splash"><Spinner size={96} label={$_('common.starting')} /></div>
+  {:else if phase === 'setup'}
+    <Setup connect={pendingLink} />
+  {:else if phase === 'app'}
+    {#snippet connectorGlyph(t: Notification)}
+      {#if t.brand}
+        <Glyph size={34} label={t.source}>
+          {#snippet mark()}<svg
+              viewBox={t.brandBox ?? '0 0 24 24'}
+              width="19"
+              height="19"
+              fill="currentColor"
+              aria-hidden="true"><path d={t.brand} /></svg
+            >{/snippet}
+        </Glyph>
+      {:else}
+        <Glyph char={t.source.charAt(0)} size={34} />
+      {/if}
+    {/snippet}
+
+    <Nav />
+
+    {#if status !== 'connected'}
+      <div class="conn" role="status">
+        {status === 'connecting' ? $_('connection.connecting') : $_('connection.lost')}
+      </div>
     {/if}
-  {/snippet}
 
-  <Nav />
+    <main class="content">
+      {@render children()}
+    </main>
 
-  {#if status !== 'connected'}
-    <div class="conn" role="status">
-      {status === 'connecting' ? $_('connection.connecting') : $_('connection.lost')}
+    <div class="toast-host">
+      <ToastOverlay label={$_('toast.region')} priority="assertive">
+        {#each railItems() as t (t.id)}
+          <Toast
+            kind={t.kind}
+            source={t.source}
+            title={t.title}
+            body={t.body}
+            mono={t.mono}
+            tone={t.tier}
+            state={t.state}
+            actions={(t.actions ?? []).map((a) => ({
+              label: a.label,
+              primary: a.primary,
+              onclick: a.run,
+            }))}
+            remediation={t.remediation}
+            whyLabel={$_('notif.showSteps')}
+            hideWhyLabel={$_('notif.hideSteps')}
+            dismissLabel={$_('toast.minimize')}
+            ondismiss={() => dismissRail(t.id)}
+          >
+            {#snippet mark()}{@render connectorGlyph(t)}{/snippet}
+          </Toast>
+        {/each}
+      </ToastOverlay>
     </div>
+
+    <NotificationCentre
+      open={isCentreOpen()}
+      eyebrow={$_('notif.eyebrow')}
+      title={centreTitle()}
+      empty={allNotifications().length === 0}
+      emptyTitle={$_('notif.emptyTitle')}
+      emptyHint={$_('notif.emptyHint')}
+      clearLabel={$_('notif.clearHistory')}
+      onclear={historyNotifications().length > 0 ? clearAll : undefined}
+      onclose={closeCentre}
+    >
+      {#if activeIssues().length > 0}
+        <section class="notification-section" aria-labelledby="active-issues-heading">
+          <h3 id="active-issues-heading">
+            <span>{$_('notif.activeIssues')}</span>
+            <small>{activeIssues().length}</small>
+          </h3>
+          <div class="notification-stack">
+            {#each activeIssues() as t (t.id)}
+              <Toast
+                kind={t.kind}
+                source={t.source}
+                title={t.title}
+                body={t.body}
+                mono={t.mono}
+                tone={t.tier}
+                state={t.state}
+                actions={(t.actions ?? []).map((a) => ({
+                  label: a.label,
+                  primary: a.primary,
+                  onclick: a.run,
+                }))}
+                remediation={t.remediation}
+                whyLabel={$_('notif.showSteps')}
+                hideWhyLabel={$_('notif.hideSteps')}
+              >
+                {#snippet mark()}{@render connectorGlyph(t)}{/snippet}
+                {#snippet detail()}
+                  {#if t.group?.length}
+                    <ul class="group">
+                      {#each t.group as g (g.source)}<li>{g.source} — {g.label}</li>{/each}
+                    </ul>
+                  {/if}
+                {/snippet}
+              </Toast>
+            {/each}
+          </div>
+        </section>
+      {/if}
+
+      {#if historyNotifications().length > 0}
+        <section class="notification-section" aria-labelledby="recent-notifications-heading">
+          <h3 id="recent-notifications-heading">
+            <span>{$_('notif.recentNotifications')}</span>
+            <small>{historyNotifications().length}</small>
+          </h3>
+          <div class="notification-stack">
+            {#each historyNotifications() as t (t.id)}
+              <Toast
+                kind={t.kind}
+                source={t.source}
+                title={t.title}
+                body={t.body}
+                mono={t.mono}
+                tone={t.tier}
+                state={t.state}
+                actions={(t.actions ?? []).map((a) => ({
+                  label: a.label,
+                  primary: a.primary,
+                  onclick: a.run,
+                }))}
+                remediation={t.remediation}
+                whyLabel={$_('notif.showSteps')}
+                hideWhyLabel={$_('notif.hideSteps')}
+                dismissLabel={$_('toast.dismiss')}
+                ondismiss={() => dismiss(t.id)}
+              >
+                {#snippet mark()}{@render connectorGlyph(t)}{/snippet}
+                {#snippet detail()}
+                  {#if t.group?.length}
+                    <ul class="group">
+                      {#each t.group as g (g.source)}<li>{g.source} — {g.label}</li>{/each}
+                    </ul>
+                  {/if}
+                {/snippet}
+              </Toast>
+            {/each}
+          </div>
+        </section>
+      {/if}
+    </NotificationCentre>
   {/if}
 
-  <main class="content">
-    {@render children()}
-  </main>
-
-  <div class="toast-host">
-    <ToastOverlay label={$_('toast.region')} priority="assertive">
-      {#each railItems() as t (t.id)}
-        <Toast
-          kind={t.kind}
-          source={t.source}
-          title={t.title}
-          body={t.body}
-          mono={t.mono}
-          tone={t.tier}
-          state={t.state}
-          actions={(t.actions ?? []).map((a) => ({
-            label: a.label,
-            primary: a.primary,
-            onclick: a.run,
-          }))}
-          remediation={t.remediation}
-          whyLabel={$_('notif.showSteps')}
-          hideWhyLabel={$_('notif.hideSteps')}
-          dismissLabel={$_('toast.minimize')}
-          ondismiss={() => dismissRail(t.id)}
-        >
-          {#snippet mark()}{@render connectorGlyph(t)}{/snippet}
-        </Toast>
-      {/each}
-    </ToastOverlay>
-  </div>
-
-  <NotificationCentre
-    open={isCentreOpen()}
-    eyebrow={$_('notif.eyebrow')}
-    title={centreTitle()}
-    empty={allNotifications().length === 0}
-    emptyTitle={$_('notif.emptyTitle')}
-    emptyHint={$_('notif.emptyHint')}
-    clearLabel={$_('notif.clearHistory')}
-    onclear={historyNotifications().length > 0 ? clearAll : undefined}
-    onclose={closeCentre}
+  <Dialog
+    open={overrideLink !== null}
+    eyebrow={$_('setup.override.eyebrow')}
+    title={$_('setup.override.title')}
+    onclose={() => (overrideLink = null)}
   >
-    {#if activeIssues().length > 0}
-      <section class="notification-section" aria-labelledby="active-issues-heading">
-        <h3 id="active-issues-heading">
-          <span>{$_('notif.activeIssues')}</span>
-          <small>{activeIssues().length}</small>
-        </h3>
-        <div class="notification-stack">
-          {#each activeIssues() as t (t.id)}
-            <Toast
-              kind={t.kind}
-              source={t.source}
-              title={t.title}
-              body={t.body}
-              mono={t.mono}
-              tone={t.tier}
-              state={t.state}
-              actions={(t.actions ?? []).map((a) => ({
-                label: a.label,
-                primary: a.primary,
-                onclick: a.run,
-              }))}
-              remediation={t.remediation}
-              whyLabel={$_('notif.showSteps')}
-              hideWhyLabel={$_('notif.hideSteps')}
-            >
-              {#snippet mark()}{@render connectorGlyph(t)}{/snippet}
-              {#snippet detail()}
-                {#if t.group?.length}
-                  <ul class="group">
-                    {#each t.group as g (g.source)}<li>{g.source} — {g.label}</li>{/each}
-                  </ul>
-                {/if}
-              {/snippet}
-            </Toast>
-          {/each}
-        </div>
-      </section>
-    {/if}
-
-    {#if historyNotifications().length > 0}
-      <section class="notification-section" aria-labelledby="recent-notifications-heading">
-        <h3 id="recent-notifications-heading">
-          <span>{$_('notif.recentNotifications')}</span>
-          <small>{historyNotifications().length}</small>
-        </h3>
-        <div class="notification-stack">
-          {#each historyNotifications() as t (t.id)}
-            <Toast
-              kind={t.kind}
-              source={t.source}
-              title={t.title}
-              body={t.body}
-              mono={t.mono}
-              tone={t.tier}
-              state={t.state}
-              actions={(t.actions ?? []).map((a) => ({
-                label: a.label,
-                primary: a.primary,
-                onclick: a.run,
-              }))}
-              remediation={t.remediation}
-              whyLabel={$_('notif.showSteps')}
-              hideWhyLabel={$_('notif.hideSteps')}
-              dismissLabel={$_('toast.dismiss')}
-              ondismiss={() => dismiss(t.id)}
-            >
-              {#snippet mark()}{@render connectorGlyph(t)}{/snippet}
-              {#snippet detail()}
-                {#if t.group?.length}
-                  <ul class="group">
-                    {#each t.group as g (g.source)}<li>{g.source} — {g.label}</li>{/each}
-                  </ul>
-                {/if}
-              {/snippet}
-            </Toast>
-          {/each}
-        </div>
-      </section>
-    {/if}
-  </NotificationCentre>
-{/if}
-
-<Dialog
-  open={overrideLink !== null}
-  eyebrow={$_('setup.override.eyebrow')}
-  title={$_('setup.override.title')}
-  onclose={() => (overrideLink = null)}
->
-  {$_('setup.override.body', { values: { url: overrideLink?.url ?? '' } })}
-  {#snippet footer()}
-    <Button variant="secondary" compact onclick={() => (overrideLink = null)}>
-      {$_('setup.override.keep')}
-    </Button>
-    <Button variant="primary" compact onclick={acceptOverride}
-      >{$_('setup.override.replace')}</Button
-    >
-  {/snippet}
-</Dialog>
+    {$_('setup.override.body', { values: { url: overrideLink?.url ?? '' } })}
+    {#snippet footer()}
+      <Button variant="secondary" compact onclick={() => (overrideLink = null)}>
+        {$_('setup.override.keep')}
+      </Button>
+      <Button variant="primary" compact onclick={acceptOverride}
+        >{$_('setup.override.replace')}</Button
+      >
+    {/snippet}
+  </Dialog>
 
   <div id="overlays"></div>
 {/if}
 
 <style>
+  .splash {
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+  }
+
   .titlebar {
     position: fixed;
     inset: 0 0 auto 0;

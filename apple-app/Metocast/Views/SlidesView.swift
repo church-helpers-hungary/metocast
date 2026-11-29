@@ -34,7 +34,7 @@ struct DeckList: View {
         }
         .overlay {
             if isLoading && files.isEmpty {
-                ProgressView()
+                ProgressView().controlSize(.extraLarge)
             } else if files.isEmpty {
                 if let failure {
                     ContentUnavailableView("Couldn't Load Slides", systemImage: "exclamationmark.triangle", description: Text(failure))

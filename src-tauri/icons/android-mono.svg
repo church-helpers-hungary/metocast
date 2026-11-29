@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="1024" height="1024" viewBox="-110 -100 1474 1474" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
   <title>Metocast Android Monochrome Icon</title>
-  <path d="M295 300H960C1024 300 1076 352 1076 416V825C1076 886 1027 936 966 936H954C954 955 941 967 923 967H911C893 967 881 954 881 936H377C377 954 365 967 347 967H334C316 967 303 955 303 936H291C230 936 181 886 181 825V414C181 351 232 300 295 300Z" fill="#FFFFFF"/>
+  <mask id="hole"><rect width="1024" height="1024" fill="#FFFFFF"/><circle cx="512" cy="512" r="64" fill="#000000"/></mask>
+  <g transform="translate(512 512) scale(0.9) translate(-512 -512)" mask="url(#hole)" fill="#FFFFFF">
+    <circle cx="662" cy="512" r="170"/>
+    <circle cx="587" cy="642" r="170"/>
+    <circle cx="437" cy="642" r="170"/>
+    <circle cx="362" cy="512" r="170"/>
+    <circle cx="437" cy="382" r="170"/>
+    <circle cx="587" cy="382" r="170"/>
+  </g>
 </svg>

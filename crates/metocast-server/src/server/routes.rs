@@ -23,8 +23,8 @@ use crate::models::{
     activity::{self, CreateEventActivity},
     cron_job::{self, CreateCronJob, UpdateCronJob},
     event::{
-        CreateBibleReference, CreateEvent, SlideFolder, TitleTemplate, UpdateEvent, fetch_event,
-        fetch_event_summaries, find_current_event,
+        CreateBibleReference, CreateEvent, SlideFolder, TitleTemplate, TitleTemplateEn,
+        UpdateEvent, fetch_event, fetch_event_summaries, find_current_event,
     },
     recording::{CreateRecording, FlagUploadRequest, Recording, RecordingUpload},
     untracked_recording,
@@ -1225,6 +1225,7 @@ pub async fn trigger_youtube_schedule(
 
     match youtube::schedule_event(
         event.published_title(),
+        event.published_title_en(),
         &event.date_time,
         &token.access_token,
         existing_id,
@@ -1642,6 +1643,25 @@ pub async fn set_title_template(
     }
 }
 
+/// The template the editor renders `computed_title_en` from, the English line published as the
+/// YouTube `en` localization. Unset falls back to `TitleTemplateEn::default()`.
+pub async fn get_title_template_en(State(state): State<AppState>) -> impl IntoResponse {
+    Json(settings::get_json::<TitleTemplateEn>(&state.pool, "title_template_en").await)
+}
+
+pub async fn set_title_template_en(
+    State(state): State<AppState>,
+    Json(body): Json<TitleTemplateEn>,
+) -> impl IntoResponse {
+    match settings::set_json(&state.pool, "title_template_en", &body).await {
+        Ok(()) => (StatusCode::OK, Json(body)).into_response(),
+        Err(e) => {
+            tracing::error!("set_title_template_en: {e}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
 /// The recorders the Record button starts and stops. Unset is Metocast's audio recording.
 pub async fn get_record_button(State(state): State<AppState>) -> impl IntoResponse {
     Json(RecordButton {
@@ -1955,8 +1975,9 @@ pub async fn create_event(
             .await?;
 
         let event_id: Uuid = sqlx::query_scalar(
-            r#"INSERT INTO events (title, computed_title, date_time, speaker, description, auto_upload_enabled)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            r#"INSERT INTO events (title, computed_title, date_time, speaker, description, auto_upload_enabled,
+                                  title_en, computed_title_en)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             RETURNING id"#,
         )
         .bind(&body.title)
@@ -1965,6 +1986,8 @@ pub async fn create_event(
         .bind(body.speaker.unwrap_or_default())
         .bind(body.description.unwrap_or_default())
         .bind(body.auto_upload_enabled.unwrap_or(false))
+        .bind(body.title_en.unwrap_or_default())
+        .bind(body.computed_title_en.unwrap_or_default())
         .fetch_one(&mut *tx)
         .await?;
 
@@ -2045,6 +2068,8 @@ pub async fn update_event(
                 speaker = $4,
                 description = $5,
                 auto_upload_enabled = $6,
+                title_en = COALESCE($8, title_en),
+                computed_title_en = COALESCE($9, computed_title_en),
                 updated_at = NOW()
             WHERE id = $7
             RETURNING id"#,
@@ -2056,6 +2081,8 @@ pub async fn update_event(
         .bind(body.description.unwrap_or_default())
         .bind(body.auto_upload_enabled.unwrap_or(false))
         .bind(id)
+        .bind(body.title_en)
+        .bind(body.computed_title_en)
         .fetch_optional(&mut *tx)
         .await?;
 

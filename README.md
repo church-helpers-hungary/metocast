@@ -544,6 +544,9 @@ the RØDECaster source.
   stream takes HTTP captions, captions count as failed rather than going elsewhere. A pasted URL overrides
   the lookup. Each transcript records how many captions were delivered and failed, the last error
   and the stream used, shown in the stored transcript.
+- **English title:** each event can carry an English title, typed or filled by **Translate**
+  (OpenAI), that YouTube shows to viewers whose YouTube language is English. See
+  [docs/features/english-title.md](docs/features/english-title.md).
 - **Final video:** with **Caption finished uploads** on, or `POST /api/recordings/{id}/captions`,
   the exported file is played to the model at 1×. Cue starts are snapped to speech onsets, and the
   WebVTT is uploaded as the "English" track (`captions` job queue). Download it from

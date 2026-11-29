@@ -50,6 +50,10 @@ export const EventSchema = z.object({
   id: z.string().uuid(),
   title: z.string(),
   computedTitle: z.string().default(''),
+  /** The English sermon title. */
+  titleEn: z.string().default(''),
+  /** The English line published as the YouTube `en` title. */
+  computedTitleEn: z.string().default(''),
   dateTime: z.string(),
   speaker: z.string(),
   description: z.string(),
@@ -104,6 +108,9 @@ const BibleReferencePayloadSchema = z.object({
 export const CreateEventPayloadSchema = z.object({
   title: z.string().min(1),
   computed_title: z.string().optional(),
+  /** Omitted on update keeps the stored English title. */
+  title_en: z.string().optional(),
+  computed_title_en: z.string().optional(),
   date_time: z.string(),
   speaker: z.string().optional(),
   description: z.string().optional(),
@@ -117,6 +124,8 @@ export const CreateEventPayloadSchema = z.object({
 export type CreateEventPayload = z.infer<typeof CreateEventPayloadSchema>;
 
 export const UpdateEventPayloadSchema = CreateEventPayloadSchema;
+
+export const TranslatedTitleSchema = z.object({ titleEn: z.string() });
 export type UpdateEventPayload = CreateEventPayload;
 
 // ── Order of Service ──────────────────────────────────────────────────────────

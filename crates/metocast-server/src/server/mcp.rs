@@ -95,6 +95,9 @@ const REST: &[(&str, &str, &str, &str)] = &[
     ("POST", "/transcripts/{id}/cleanup", "transcripts_cleanup", "Start the OpenAI clean-up of a finished transcript"),
     ("GET", "/settings/title-template", "settings_title_template_get", "Read the event title template"),
     ("PUT", "/settings/title-template", "settings_title_template_set", "Set the event title template"),
+    ("GET", "/settings/title-template-en", "settings_title_template_en_get", "Read the English YouTube title template"),
+    ("PUT", "/settings/title-template-en", "settings_title_template_en_set", "Set the English YouTube title template"),
+    ("POST", "/events/translate-title", "events_translate_title", "Translate a Hungarian sermon title into English; sends it to OpenAI and changes nothing"),
     ("GET", "/settings/record-button", "settings_record_button_get", "Read which recorders the Record button starts and stops"),
     ("PUT", "/settings/record-button", "settings_record_button_set", "Choose which recorders the Record button starts and stops"),
     ("GET", "/recorders", "recorders_list", "Every recorder the Record button can drive: selected, connected, recording, last start"),
@@ -304,6 +307,8 @@ impl Tool {
                     "unload",
                     // sends the transcript to OpenAI and replaces the clean version
                     "cleanup",
+                    // sends the sermon title to OpenAI
+                    "translate",
                     // replaces a finished program's caption track and sends it to YouTube
                     "subtitles",
                 ])
@@ -1621,6 +1626,7 @@ mod tests {
             "recorders_stop",
             "transcripts_delete",
             "transcripts_cleanup",
+            "events_translate_title",
             "media_programs_subtitles",
             "events_stream_start",
             "events_stream_stop",

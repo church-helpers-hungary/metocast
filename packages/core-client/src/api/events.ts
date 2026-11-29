@@ -6,6 +6,7 @@ import {
   type OrderItem,
   EventSchema,
   EventSummarySchema,
+  TranslatedTitleSchema,
   type Event,
   type EventSummary,
   type CreateEventPayload,
@@ -27,6 +28,15 @@ export function createEvent(payload: CreateEventPayload): Promise<Event> {
 
 export function updateEvent(id: string, payload: UpdateEventPayload): Promise<Event> {
   return apiFetch(`/api/events/${id}`, EventSchema, { method: 'PUT', body: payload });
+}
+
+/** An English title for a Hungarian sermon title. The core sends it to OpenAI and stores nothing. */
+export async function translateEventTitle(title: string): Promise<string> {
+  const answer = await apiFetch('/api/events/translate-title', TranslatedTitleSchema, {
+    method: 'POST',
+    body: { title },
+  });
+  return answer.titleEn;
 }
 
 export function deleteEvent(id: string): Promise<void> {

@@ -1,0 +1,21 @@
+meta {
+  name: Set English Title Template
+  type: http
+  seq: 94
+}
+
+put {
+  url: {{baseUrl}}/api/settings/title-template-en
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+body:json {
+  {
+    "template": "{date|YYYY-MM-DD} {title}[ | Text: {textus}][ | Reading: {leckio}][ | {speaker}]"
+  }
+}

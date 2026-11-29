@@ -29,7 +29,7 @@ use crate::database::settings;
 use crate::server::AppState;
 
 pub const CLEANUP_MODEL: &str = "gpt-5-mini";
-const CHAT_URL: &str = "https://api.openai.com/v1/chat/completions";
+pub const CHAT_URL: &str = "https://api.openai.com/v1/chat/completions";
 /// Lines per request, and cleaned lines sent before them as context.
 const CHUNK: usize = 40;
 const CONTEXT: usize = 4;

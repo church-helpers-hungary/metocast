@@ -3906,16 +3906,6 @@
         }
       }
     },
-    "Folders are paths on the server's Mac. Generated decks are written there." : {
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A mappák elérési utak a szerver Macjén. A létrehozott diasorok oda kerülnek."
-          }
-        }
-      }
-    },
     "Font Book isn't on this Mac." : {
       "localizations" : {
         "hu" : {
@@ -4626,6 +4616,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Csak akkor élő, ha a pult és a Wireless PRO adó sincs némítva, így ha a lelkész az adón némít, a csatorna elnémul."
+          }
+        }
+      }
+    },
+    "Loading" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betöltés"
           }
         }
       }
@@ -10634,6 +10634,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Az istentisztelet rendjének Dia lépése ezt mutatja a webes kivetítőn: az esemény hónapjának fotóját a logóval, az alsó harmadban a címmel, az áldással és a dátummal. Kattintson egy hónapra az előnézethez, vagy jobb gombbal cserélje le vagy állítsa vissza a fotóját. A szöveg mindig olvasható marad: a fotó csak a szöveg alatt lágyul és sötétül."
+          }
+        }
+      }
+    },
+    "English Title" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angol cím"
+          }
+        }
+      }
+    },
+    "Translate" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fordítás"
+          }
+        }
+      }
+    },
+    "Add an English title to show viewers whose YouTube language is English." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adj meg angol címet azoknak a nézőknek, akiknél a YouTube nyelve angol."
+          }
+        }
+      }
+    },
+    "English: %@" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angolul: %@"
+          }
+        }
+      }
+    },
+    "The English title has %lld characters; YouTube allows 100." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az angol cím %lld karakteres; a YouTube legfeljebb 100-at enged."
+          }
+        }
+      }
+    },
+    "English Title Template" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angol cím sablon"
+          }
+        }
+      }
+    },
+    "Folders are paths on the server's Mac. Generated decks are written there. The English title template builds the YouTube title English-speaking viewers see, with the event's English title as {title}." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A mappák a szerver Macjén lévő útvonalak, ide kerülnek a készített diasorok. Az angol cím sablonból készül az a YouTube-cím, amit az angol nyelvű nézők látnak; a {title} az esemény angol címe."
           }
         }
       }

@@ -128,6 +128,10 @@ enum WsCommand {
     EventsCreate {
         title: String,
         computed_title: Option<String>,
+        /// The English sermon title.
+        title_en: Option<String>,
+        /// The English line published as the YouTube `en` localization.
+        computed_title_en: Option<String>,
         date_time: chrono::DateTime<Utc>,
         speaker: Option<String>,
         description: Option<String>,
@@ -142,6 +146,10 @@ enum WsCommand {
         id: Uuid,
         title: String,
         computed_title: Option<String>,
+        /// The English sermon title. Omitted on update keeps the stored one.
+        title_en: Option<String>,
+        /// The English line published as the YouTube `en` localization. Omitted on update keeps it.
+        computed_title_en: Option<String>,
         date_time: chrono::DateTime<Utc>,
         speaker: Option<String>,
         description: Option<String>,
@@ -1837,6 +1845,8 @@ async fn handle_ws_command(
         WsCommand::EventsCreate {
             title,
             computed_title,
+            title_en,
+            computed_title_en,
             date_time,
             speaker,
             description,
@@ -1847,6 +1857,8 @@ async fn handle_ws_command(
             let body = CreateEvent {
                 title,
                 computed_title,
+                title_en,
+                computed_title_en,
                 date_time,
                 speaker,
                 description,
@@ -1861,7 +1873,8 @@ async fn handle_ws_command(
                     .await?;
                 let event_id: Uuid = sqlx::query_scalar(
                     "INSERT INTO events (title, computed_title, date_time, speaker, description, \
-                     auto_upload_enabled) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+                     auto_upload_enabled, title_en, computed_title_en) \
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
                 )
                 .bind(&body.title)
                 .bind(body.computed_title.unwrap_or_default())
@@ -1869,6 +1882,8 @@ async fn handle_ws_command(
                 .bind(body.speaker.unwrap_or_default())
                 .bind(body.description.unwrap_or_default())
                 .bind(body.auto_upload_enabled.unwrap_or(false))
+                .bind(body.title_en.unwrap_or_default())
+                .bind(body.computed_title_en.unwrap_or_default())
                 .fetch_one(&mut *tx)
                 .await?;
                 let mut conn_map: Vec<(String, String)> = vec![
@@ -1921,6 +1936,8 @@ async fn handle_ws_command(
             id,
             title,
             computed_title,
+            title_en,
+            computed_title_en,
             date_time,
             speaker,
             description,
@@ -1931,6 +1948,8 @@ async fn handle_ws_command(
             let body = UpdateEvent {
                 title,
                 computed_title,
+                title_en,
+                computed_title_en,
                 date_time,
                 speaker,
                 description,
@@ -1945,8 +1964,9 @@ async fn handle_ws_command(
                     .await?;
                 let updated_id: Option<Uuid> = sqlx::query_scalar(
                     "UPDATE events SET title=$1, computed_title=$2, date_time=$3, speaker=$4, \
-                     description=$5, auto_upload_enabled=$6, updated_at=NOW() WHERE id=$7 \
-                     RETURNING id",
+                     description=$5, auto_upload_enabled=$6, \
+                     title_en=COALESCE($8, title_en), computed_title_en=COALESCE($9, computed_title_en), \
+                     updated_at=NOW() WHERE id=$7 RETURNING id",
                 )
                 .bind(&body.title)
                 .bind(body.computed_title.unwrap_or_default())
@@ -1955,6 +1975,8 @@ async fn handle_ws_command(
                 .bind(body.description.unwrap_or_default())
                 .bind(body.auto_upload_enabled.unwrap_or(false))
                 .bind(id)
+                .bind(body.title_en)
+                .bind(body.computed_title_en)
                 .fetch_optional(&mut *tx)
                 .await?;
                 if updated_id.is_none() {
@@ -2636,6 +2658,7 @@ async fn handle_ws_command(
                 .unwrap_or("private");
             match youtube::schedule_event(
                 event.published_title(),
+                event.published_title_en(),
                 &event.date_time,
                 &token.access_token,
                 existing_id,

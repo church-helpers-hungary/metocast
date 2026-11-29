@@ -33,10 +33,13 @@
     listCronJobs,
     openExternal,
     getTitleTemplate,
+    getTitleTemplateEn,
+    translateEventTitle,
     listRecordings,
     generateRecordingCaptions,
     renderTitle,
     DEFAULT_TITLE_TEMPLATE,
+    DEFAULT_TITLE_TEMPLATE_EN,
   } from '@metocast/core-client';
   import type { Event, BibleVerse, EventConnection } from '@metocast/core-client/schemas/event';
   import type { Job } from '@metocast/core-client/schemas/queue';
@@ -67,6 +70,8 @@
   let loading = $state(false);
   let previewHeight = $state(0);
   let title = $state('');
+  let titleEn = $state('');
+  let translating = $state(false);
   let date = $state('');
   let time = $state('');
   let speaker = $state('');
@@ -79,6 +84,7 @@
   let leckioData = $state<RefData | null>(null);
   let existingConnections = $state<Event['connections']>([]);
   let template = $state(DEFAULT_TITLE_TEMPLATE);
+  let templateEn = $state(DEFAULT_TITLE_TEMPLATE_EN);
   let recordings = $state<Recording[]>([]);
 
   /** Only video and AAC files can be decoded for captions. */
@@ -130,6 +136,40 @@
     ),
   );
   const titleRemaining = $derived(TITLE_LIMIT - autoTitle.length);
+  // No English title means no English line, so the video gets no `en` localization.
+  const autoTitleEn = $derived(
+    titleEn.trim()
+      ? renderTitle(
+          templateEn,
+          {
+            date: date ? new Date(fromDateTimeInput(date, time)) : null,
+            title: titleEn,
+            textus,
+            leckio,
+            speaker,
+          },
+          'en',
+        )
+      : '',
+  );
+
+  async function translate() {
+    if (!title.trim() || translating) return;
+    translating = true;
+    try {
+      titleEn = await translateEventTitle(title.trim());
+    } catch (e) {
+      notify({
+        tier: 'error',
+        kind: 'Event',
+        source: 'Core',
+        title: $_('editor.translateFailed'),
+        body: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      translating = false;
+    }
+  }
   const fields = $derived([
     { key: 'date', on: !!date },
     { key: 'textus', on: !!textus.trim() },
@@ -217,6 +257,8 @@
       .then((events) => (pastSpeakers = events.map((e) => e.speaker.trim()).filter(Boolean)))
       .catch(() => {});
     template = (await getTitleTemplate().catch(() => null))?.template || DEFAULT_TITLE_TEMPLATE;
+    templateEn =
+      (await getTitleTemplateEn().catch(() => null))?.template || DEFAULT_TITLE_TEMPLATE_EN;
     if (!eventId) {
       const service = nextSundayAt(10);
       title = get(_)('editor.defaultTitle');
@@ -229,6 +271,7 @@
       const [e, eventRecordings] = await Promise.all([getEvent(eventId), listRecordings(eventId)]);
       recordings = eventRecordings;
       title = e.title;
+      titleEn = e.titleEn;
       date = toDateInput(e.dateTime);
       time = toTimeInput(e.dateTime);
       speaker = e.speaker;
@@ -423,6 +466,8 @@
     const payload = {
       title: title.trim(),
       computed_title: autoTitle,
+      title_en: titleEn.trim(),
+      computed_title_en: autoTitleEn,
       date_time: fromDateTimeInput(date, time),
       speaker: speaker.trim(),
       description: description.trim(),
@@ -486,6 +531,29 @@
             invalid={titleRemaining < 0}
           />
           <small class:warn={titleRemaining < 10}>{autoTitle.length} / {TITLE_LIMIT}</small>
+        </div>
+        <div class="field">
+          <span class="cap">{$_('editor.englishTitle')}</span>
+          <div class="english">
+            <TextField
+              bind:value={titleEn}
+              label={$_('editor.englishTitle')}
+              placeholder={$_('editor.englishTitlePlaceholder')}
+            />
+            <Button
+              variant="secondary"
+              compact
+              onclick={translate}
+              disabled={!title.trim() || translating}
+            >
+              {translating ? $_('editor.translating') : $_('editor.translate')}
+            </Button>
+          </div>
+          <small class:warn={autoTitleEn.length > TITLE_LIMIT - 10}>
+            {autoTitleEn
+              ? `${$_('editor.englishPreview')}: ${autoTitleEn}`
+              : $_('editor.englishTitleHint')}
+          </small>
         </div>
         <div class="two">
           <div class="field">
@@ -673,6 +741,15 @@
   }
   .slides {
     margin-top: 12px;
+  }
+  .english {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .english > :global(:first-child) {
+    flex: 1;
+    min-width: 0;
   }
   .two {
     display: grid;

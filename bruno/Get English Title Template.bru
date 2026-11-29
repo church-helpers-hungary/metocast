@@ -1,0 +1,20 @@
+meta {
+  name: Get English Title Template
+  type: http
+  seq: 93
+}
+
+get {
+  url: {{baseUrl}}/api/settings/title-template-en
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+docs {
+  The template of the English line published as the YouTube `en` title. `{title}` is the event's
+  `title_en`; the other placeholders are the same as in the Hungarian title template.
+}
