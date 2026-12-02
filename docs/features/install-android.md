@@ -13,6 +13,9 @@ its own. It connects by the server's address and token, like the other clients.
    first time: allow it, go back and tap **Install**.
 3. Open Metocast and connect it to the server's address and token (the Mac's Settings shows both).
 
+The Android app ships the Sanctum interface only: the classic interface is a desktop layout, so
+the `build-android` job builds with `METOCAST_UI=sanctum` and Settings has no interface chooser.
+
 A newer release installs over the old one and keeps its settings, because every release is signed
 with the same key.
 

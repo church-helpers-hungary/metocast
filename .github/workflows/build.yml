@@ -442,6 +442,9 @@ jobs:
     env:
       # Job-level so the step conditions below can see whether it is set.
       ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      # Phones get Sanctum only: classic is a desktop layout, and with one UI
+      # there is no interface chooser in settings.
+      METOCAST_UI: sanctum
 
     steps:
       - name: Checkout repository
