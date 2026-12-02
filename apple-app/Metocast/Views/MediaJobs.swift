@@ -169,14 +169,13 @@ struct MediaJobRow: View {
     /// Why a nudge or added transcripts were refused.
     @State private var adjustFailure: String?
     @State private var transcriptTargeted = false
-    /// The filed recordings, once the job has made them under an event: landscape, then portrait.
-    @State private var recordings: [RecordingRecord] = []
-    /// Bumped when an upload starts, which restarts `watchUpload`.
-    @State private var uploadsStarted = 0
 
-    private struct Watch: Equatable {
-        var succeeded: Bool
-        var uploadsStarted: Int
+    /// The recordings the job filed, landscape then portrait, as the server lists them; so a job
+    /// started from the API or MCP shows its real event and uploads too.
+    private var recordings: [RecordingRecord] {
+        let output = URL(fileURLWithPath: job.outputPath)
+        let portrait = output.deletingLastPathComponent().appendingPathComponent(portraitName(fileName: output.lastPathComponent)).path
+        return [job.outputPath, portrait].compactMap { path in session.recentRecordings.first { $0.filePath == path } }
     }
 
     var body: some View {
@@ -237,7 +236,7 @@ struct MediaJobRow: View {
         // Says which file a "Cancel" or "Play" among several jobs is for.
         .accessibilityElement(children: .contain)
         .accessibilityLabel(URL(fileURLWithPath: job.outputPath).lastPathComponent)
-        .task(id: Watch(succeeded: job.state == .succeeded, uploadsStarted: uploadsStarted)) { await watchUpload() }
+        .task(id: job.state == .succeeded) { await findRecordings() }
     }
 
     /// Where each file goes: audio masters go nowhere, and a file needs its event for a title.
@@ -247,9 +246,18 @@ struct MediaJobRow: View {
         case .audio:
             EmptyView()
         case .render, .program:
-            if let eventId = session.jobEvents[job.id] {
+            let recordings = recordings
+            if let eventId = recordings.first?.eventId ?? session.jobEvents[job.id] {
+                if let event = recordings.first?.eventTitle, !event.isEmpty {
+                    Label(event, systemImage: "calendar").font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(recordings, id: \.id) { recording in
+                    ForEach(session.uploads(of: recording), id: \.platform) { upload in
+                        UploadStatusRow(session: session, recording: recording, upload: upload)
+                    }
+                }
                 UploadChoices(session: session, eventId: eventId, recordings: recordings) {
-                    uploadsStarted += 1
+                    Task { await session.loadRecordings() }
                 }
             } else {
                 Text("Assign this file to an event to upload it.").font(.caption).foregroundStyle(.secondary)
@@ -257,31 +265,17 @@ struct MediaJobRow: View {
         }
     }
 
-    /// Finds the job's recordings under its event, and follows their uploads while any is going.
-    /// ponytail: asks every 2 s because the Mac doesn't receive `upload.progress`; bind that in the
-    /// Apple bridge if this feels coarse.
-    private func watchUpload() async {
-        guard job.state == .succeeded, let eventId = session.jobEvents[job.id] else { return }
-        let name = URL(fileURLWithPath: job.outputPath).lastPathComponent
-        let names = [name, portraitName(fileName: name)]
-        var misses = 0
-        repeat {
-            let filed = (try? await session.recordings(eventId: eventId)) ?? []
-            let found = names.compactMap { name in filed.first { $0.fileName == name } }
-            if found.isEmpty {
-                misses += 1
-            } else {
-                recordings = found
-            }
-            // Done once it is filed and not on its way up; a file that isn't filed yet (the job
-            // has only just ended) gets a few more looks.
-            if !recordings.isEmpty {
-                if !recordings.contains(where: \.isUploading) { return }
-            } else if misses > 3 {
-                return
-            }
+    /// A job files its recordings as it ends, so one that has just ended looks again for a few
+    /// seconds; the upload pushes keep them current after that.
+    private func findRecordings() async {
+        guard job.state == .succeeded, recordings.isEmpty,
+              let ended = session.mediaJobsEnded[job.id], Date.now.timeIntervalSince(ended) < 60
+        else { return }
+        for _ in 0..<5 {
+            await session.loadRecordings()
+            if !recordings.isEmpty || Task.isCancelled { return }
             try? await Task.sleep(for: .seconds(2))
-        } while !Task.isCancelled
+        }
     }
 
     @ViewBuilder
@@ -449,7 +443,7 @@ struct UploadChoices: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(recordings, id: \.id) { recording in
+            ForEach(recordings.filter { recording in UploadPlatform.allCases.contains { !hasUpload(recording, $0) } }, id: \.id) { recording in
                 row(recording)
             }
             HStack(spacing: 8) {
@@ -476,33 +470,27 @@ struct UploadChoices: View {
                 systemImage: recording.isPortrait ? "rectangle.portrait" : "rectangle"
             )
             .frame(minWidth: 90, alignment: .leading)
-            ForEach(UploadPlatform.allCases, id: \.self) { platform in
-                if let state = recording.uploadState(platform), !state.contains("failed") {
-                    Label(state, systemImage: state.contains("completed") ? "checkmark.circle" : "arrow.up.circle")
-                        .foregroundStyle(state.contains("completed") ? .green : .secondary)
-                } else {
-                    Toggle(platform.name, isOn: Binding(
-                        get: { selection(recording).contains(platform) },
-                        set: { isOn in
-                            var platforms = selection(recording)
-                            if isOn { platforms.insert(platform) } else { platforms.remove(platform) }
-                            chosen[recording.id] = platforms
-                        }
-                    ))
-                    .toggleStyle(.button)
-                    .disabled(!isConnected(platform))
-                    if recording.uploadState(platform) != nil {
-                        Text("The last upload failed.").foregroundStyle(.red)
+            // Platforms it already has an upload to show that upload's own row instead.
+            ForEach(UploadPlatform.allCases.filter { !hasUpload(recording, $0) }, id: \.self) { platform in
+                Toggle(platform.name, isOn: Binding(
+                    get: { selection(recording).contains(platform) },
+                    set: { isOn in
+                        var platforms = selection(recording)
+                        if isOn { platforms.insert(platform) } else { platforms.remove(platform) }
+                        chosen[recording.id] = platforms
                     }
-                }
-            }
-            if let link = recording.videoUrl.flatMap(URL.init(string:)) {
-                Link("Watch", destination: link)
+                ))
+                .toggleStyle(.button)
+                .disabled(!isConnected(platform))
             }
         }
         // Says which file a platform's toggle among several is for.
         .accessibilityElement(children: .contain)
         .accessibilityLabel(recording.fileName)
+    }
+
+    private func hasUpload(_ recording: RecordingRecord, _ platform: UploadPlatform) -> Bool {
+        session.uploads(of: recording).contains { $0.platform == platform.rawValue }
     }
 
     private func isConnected(_ platform: UploadPlatform) -> Bool {
@@ -516,7 +504,7 @@ struct UploadChoices: View {
     /// Whether any file still has a platform it could go to.
     private var needsChoice: Bool {
         recordings.contains { recording in
-            UploadPlatform.allCases.contains { recording.uploadState($0)?.contains("failed") ?? true }
+            UploadPlatform.allCases.contains { !hasUpload(recording, $0) }
         }
     }
 
@@ -525,7 +513,7 @@ struct UploadChoices: View {
         recordings.compactMap { recording in
             let platforms = UploadPlatform.allCases
                 .filter { selection(recording).contains($0) && isConnected($0) }
-                .filter { recording.uploadState($0)?.contains("failed") ?? true }
+                .filter { !hasUpload(recording, $0) }
                 .map(\.rawValue)
             return platforms.isEmpty ? nil : (recording, platforms)
         }
@@ -561,18 +549,6 @@ enum UploadPlatform: String, CaseIterable {
 
 extension RecordingRecord {
     var isPortrait: Bool { isPortraitSource(source: source) }
-
-    /// How this file's upload to `platform` is going ("youtube: uploading 12%"), when it has one.
-    func uploadState(_ platform: UploadPlatform) -> String? {
-        uploadStates.first { $0.hasPrefix("\(platform.rawValue): ") }
-    }
-}
-
-private extension RecordingRecord {
-    /// An upload is queued or running ("youtube: pending", "youtube: uploading 12%", "youtube: paused").
-    var isUploading: Bool {
-        uploadStates.contains { state in ["pending", "uploading", "paused"].contains { state.contains(": \($0)") } }
-    }
 }
 
 /// A card's heading, in Middle Control's quiet style.

@@ -517,6 +517,26 @@ pub enum ServerEvent {
         #[serde(flatten)]
         progress: crate::transcription::CleanupProgress,
     },
+    /// Bytes sent so far for one platform's upload of a recording.
+    #[serde(rename = "upload.progress", rename_all = "camelCase")]
+    UploadProgress {
+        recording_id: Uuid,
+        platform: String,
+        progress_bytes: i64,
+        total_bytes: i64,
+    },
+    #[serde(rename = "upload.completed", rename_all = "camelCase")]
+    UploadCompleted {
+        recording_id: Uuid,
+        platform: String,
+        video_url: String,
+    },
+    #[serde(rename = "upload.failed", rename_all = "camelCase")]
+    UploadFailed {
+        recording_id: Uuid,
+        platform: String,
+        error: String,
+    },
     #[serde(rename = "ping")]
     Ping {
         #[serde(rename = "pingId")]
@@ -529,6 +549,27 @@ pub enum ServerEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upload_events_decode_the_server_shape() {
+        let progress: ServerEvent = serde_json::from_str(
+            r#"{"type":"upload.progress","recordingId":"6f2c1f8e-9a3e-4a8b-9f6e-2d8a1b7c3e10","platform":"youtube","progressBytes":5,"totalBytes":10}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            progress,
+            ServerEvent::UploadProgress {
+                progress_bytes: 5,
+                total_bytes: 10,
+                ..
+            }
+        ));
+        let failed: ServerEvent = serde_json::from_str(
+            r#"{"type":"upload.failed","recordingId":"6f2c1f8e-9a3e-4a8b-9f6e-2d8a1b7c3e10","platform":"youtube","error":"404"}"#,
+        )
+        .unwrap();
+        assert!(matches!(failed, ServerEvent::UploadFailed { ref error, .. } if error == "404"));
+    }
 
     #[test]
     fn presenter_command_matches_existing_protocol() {

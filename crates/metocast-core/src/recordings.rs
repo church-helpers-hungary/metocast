@@ -15,13 +15,23 @@ pub struct RecordingUpload {
     pub total_bytes: i64,
     pub video_url: Option<String>,
     pub error: Option<String>,
+    /// When the row last changed; an `uploading` row that stays put this long has stalled.
+    #[serde(default)]
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
-/// One recorded file, from `GET /api/events/{id}/recordings`.
+/// One recorded file, from `GET /api/events/{id}/recordings` or `GET /api/recordings`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Recording {
     pub id: Uuid,
+    #[serde(default)]
+    pub event_id: Option<Uuid>,
+    /// Only `GET /api/recordings` sends it.
+    #[serde(default)]
+    pub event_title: Option<String>,
+    #[serde(default)]
+    pub file_path: String,
     pub file_name: String,
     #[serde(default)]
     pub file_size: i64,
@@ -78,6 +88,9 @@ mod tests {
         assert!(recording.uploadable && !recording.uploaded);
         assert_eq!(recording.uploads[0].platform, "youtube");
         assert_eq!(recording.uploads[0].progress_bytes, 1024);
+        assert_eq!(recording.file_path, "/Movies/service.mkv");
+        assert!(recording.event_id.is_some() && recording.event_title.is_none());
+        assert!(recording.uploads[0].updated_at.is_some());
     }
 
     #[test]

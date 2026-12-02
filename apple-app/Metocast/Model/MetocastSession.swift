@@ -93,6 +93,33 @@ final class MetocastSession {
     private(set) var jobEvents: [String: String] = [:]
     /// When each media job ended, so the Media page lists the newest result first.
     private(set) var mediaJobsEnded: [String: Date] = [:]
+    /// The newest recordings of every event with their uploads, however each upload was started.
+    /// The upload pushes keep it current.
+    private(set) var recentRecordings: [RecordingRecord] = []
+    /// Bumped when an upload starts, ends or fails, so screens with their own lists reload them.
+    private(set) var uploadsRevision = 0
+    /// Uploads (`Self.uploadKey`) still `uploading` that have sent nothing for `Self.stallAfter`.
+    private(set) var stalledUploads: Set<String> = []
+    /// When each upload last moved, by `Self.uploadKey`.
+    private var uploadMoved: [String: Date] = [:]
+    private var uploadWatch: Task<Void, Never>?
+    /// Uploads pushed before `recentRecordings` knew them, while it reloads.
+    private var fetchingUploads: Set<String> = []
+    static let stallAfter: TimeInterval = 10 * 60
+
+    /// Recordings with an upload queued, running, paused, or failed in the last two days.
+    var activeUploads: [RecordingRecord] {
+        let since = Date.now.addingTimeInterval(-2 * 24 * 3600)
+        return recentRecordings.filter { recording in
+            recording.uploads.contains { upload in
+                switch upload.state {
+                case "completed": false
+                case "failed": (upload.updated ?? .now) > since
+                default: true
+                }
+            }
+        }
+    }
 
     /// Receives server notifications and connection or connector changes worth one.
     var onActivity: (ActivityItem) -> Void = { _ in }
@@ -129,6 +156,13 @@ final class MetocastSession {
         }
         guard await refresh() else { return }
         await loadAutomations()
+        await loadRecordings()
+        uploadWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.noticeStalledUploads()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
 
         let (stream, continuation) = AsyncStream.makeStream(of: SessionSignal.self)
         signals = Task { [weak self] in
@@ -144,6 +178,8 @@ final class MetocastSession {
     }
 
     func stop() {
+        uploadWatch?.cancel()
+        uploadWatch = nil
         client.shutdownEvents()
         signals?.cancel()
         signals = nil
@@ -251,6 +287,93 @@ final class MetocastSession {
     func retryJob(id: String) async throws { try await client.retryJob(id: id) }
     func purgeJob(id: String) async throws { try await client.purgeJob(id: id) }
     func triggerUploads() async throws { try await client.triggerUploads() }
+
+    /// Reloads `recentRecordings` from the server.
+    func loadRecordings() async {
+        guard let all = try? await client.allRecordings() else { return }
+        recentRecordings = all
+        uploadsRevision += 1
+    }
+
+    /// Queues `platforms` of a failed or stalled upload again and runs the upload cycle, which picks
+    /// a resumable upload up where it stopped.
+    func resumeUpload(_ recording: RecordingRecord, platforms: [String]) async throws {
+        guard let eventId = recording.eventId else { return }
+        try await client.flagUpload(eventId: eventId, recordingId: recording.id, platforms: platforms)
+        try await client.triggerUploads()
+        for platform in platforms { stalledUploads.remove(Self.uploadKey(recording.id, platform)) }
+        await loadRecordings()
+    }
+
+    static func uploadKey(_ recordingId: String, _ platform: String) -> String { "\(recordingId)/\(platform)" }
+
+    /// `recording`'s uploads as last pushed, which may be newer than the list it came from.
+    func uploads(of recording: RecordingRecord) -> [UploadRecord] {
+        recentRecordings.first { $0.id == recording.id }?.uploads ?? recording.uploads
+    }
+
+    /// Marks uploads that stopped moving, and says so once each.
+    private func noticeStalledUploads() {
+        for recording in recentRecordings {
+            for upload in recording.uploads where upload.state == "uploading" {
+                let key = Self.uploadKey(recording.id, upload.platform)
+                let moved = uploadMoved[key] ?? upload.updated ?? .now
+                guard Date.now.timeIntervalSince(moved) > Self.stallAfter, !stalledUploads.contains(key) else { continue }
+                stalledUploads.insert(key)
+                onActivity(ActivityItem(
+                    icon: "exclamationmark.arrow.circlepath",
+                    title: String(localized: "\(recording.fileName) has sent nothing to \(Self.platformName(upload.platform)) for 10 minutes."),
+                    isAlert: true
+                ))
+            }
+        }
+    }
+
+    private static func platformName(_ platform: String) -> String {
+        UploadPlatform(rawValue: platform)?.name ?? platform
+    }
+
+    /// An upload push: updates `recentRecordings` in place, and says when one starts, ends or fails.
+    private func applyUpload(_ recordingId: String, _ platform: String, state: String, progress: (Int64, Int64)? = nil, videoUrl: String? = nil, error: String? = nil) {
+        let key = Self.uploadKey(recordingId, platform)
+        uploadMoved[key] = .now
+        stalledUploads.remove(key)
+        guard let r = recentRecordings.firstIndex(where: { $0.id == recordingId }),
+              let u = recentRecordings[r].uploads.firstIndex(where: { $0.platform == platform })
+        else {
+            // Started outside this list's snapshot (from another client, the API or MCP).
+            guard fetchingUploads.insert(key).inserted else { return }
+            Task {
+                await loadRecordings()
+                fetchingUploads.remove(key)
+                if state == "uploading", let file = recentRecordings.first(where: { $0.id == recordingId })?.fileName {
+                    noticeUpload(file, platform, state: state)
+                }
+            }
+            return
+        }
+        let old = recentRecordings[r].uploads[u].state
+        recentRecordings[r].uploads[u].state = state
+        if let (done, total) = progress {
+            recentRecordings[r].uploads[u].progressBytes = done
+            recentRecordings[r].uploads[u].totalBytes = total
+        }
+        if let videoUrl { recentRecordings[r].uploads[u].videoUrl = videoUrl }
+        recentRecordings[r].uploads[u].error = error
+        guard old != state else { return }
+        uploadsRevision += 1
+        noticeUpload(recentRecordings[r].fileName, platform, state: state, videoUrl: videoUrl, error: error)
+    }
+
+    private func noticeUpload(_ file: String, _ platform: String, state: String, videoUrl: String? = nil, error: String? = nil) {
+        let name = Self.platformName(platform)
+        let item = switch state {
+        case "uploading": ActivityItem(icon: "arrow.up.circle", title: String(localized: "Uploading \(file) to \(name)"))
+        case "completed": ActivityItem(icon: "checkmark.circle", title: String(localized: "Uploaded \(file) to \(name): \(videoUrl ?? "")"), isAlert: true)
+        default: ActivityItem(icon: "exclamationmark.triangle", title: String(localized: "Upload of \(file) to \(name) failed: \(error ?? "")"), isAlert: true)
+        }
+        onActivity(item)
+    }
 
     func broadlinkCommands() async throws -> [BroadlinkCommandRecord] {
         try await client.broadlinkCommands()
@@ -832,6 +955,12 @@ final class MetocastSession {
                 ? String(localized: "Couldn't do that: \(words)")
                 : String(localized: "Started: \(started.joined(separator: ", ")) · \(words)")
             onActivity(ActivityItem(icon: "exclamationmark.triangle", title: title, isAlert: true))
+        case .event(.uploadProgress(let recordingId, let platform, let done, let total)):
+            applyUpload(recordingId, platform, state: "uploading", progress: (done, total))
+        case .event(.uploadCompleted(let recordingId, let platform, let videoUrl)):
+            applyUpload(recordingId, platform, state: "completed", videoUrl: videoUrl)
+        case .event(.uploadFailed(let recordingId, let platform, let error)):
+            applyUpload(recordingId, platform, state: "failed", error: error)
         case .event(.connected), .event(.event), .event(.unknown):
             break
         }
@@ -863,6 +992,7 @@ final class MetocastSession {
                 Task {
                     await refresh()
                     await loadAutomations()
+                    await loadRecordings()
                 }
             }
         case .reconnecting:
@@ -918,6 +1048,10 @@ final class MetocastSession {
             break
         }
     }
+}
+
+extension UploadRecord {
+    var updated: Date? { updatedAt.flatMap { try? Date($0, strategy: .iso8601) } }
 }
 
 struct OBSOutputs: Equatable {

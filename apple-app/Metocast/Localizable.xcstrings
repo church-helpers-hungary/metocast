@@ -73,6 +73,38 @@
         }
       }
     },
+    "%@ has sent nothing to %@ for 10 minutes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ has sent nothing to %2$@ for 10 minutes."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ feltöltése ide: %2$@ – 10 perce nem halad."
+          }
+        }
+      }
+    },
+    "%@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ / %2$@"
+          }
+        }
+      }
+    },
     "%@ Step" : {
       "localizations" : {
         "hu" : {
@@ -5060,6 +5092,16 @@
         }
       }
     },
+    "Needs attention" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Figyelmet igényel"
+          }
+        }
+      }
+    },
     "New Automation" : {
       "localizations" : {
         "hu" : {
@@ -5726,6 +5768,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nincs semmi a sorban"
+          }
+        }
+      }
+    },
+    "Nothing sent for 10 minutes." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10 perce nem küldött semmit."
           }
         }
       }
@@ -7072,6 +7124,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resolve look (Camera RAW beállítások)"
+          }
+        }
+      }
+    },
+    "Resume" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folytatás"
           }
         }
       }
@@ -9624,12 +9686,80 @@
         }
       }
     },
+    "Upload of %@ to %@ failed: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Upload of %1$@ to %2$@ failed: %3$@"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ feltöltése ide: %2$@ sikertelen: %3$@"
+          }
+        }
+      }
+    },
     "Upload to YouTube" : {
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Feltöltés a YouTube-ra"
+          }
+        }
+      }
+    },
+    "Uploaded %@ to %@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Uploaded %1$@ to %2$@: %3$@"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ feltöltve ide: %2$@: %3$@"
+          }
+        }
+      }
+    },
+    "Uploading" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feltöltés"
+          }
+        }
+      }
+    },
+    "Uploading %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Uploading %1$@ to %2$@"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ feltöltése ide: %2$@"
+          }
+        }
+      }
+    },
+    "Uploading · %@" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feltöltés · %@"
           }
         }
       }
@@ -9828,6 +9958,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beszédhang %1$@ → %2$@ LUFS · csúcs %3$@ dBTP"
+          }
+        }
+      }
+    },
+    "Waiting" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Várakozik"
           }
         }
       }

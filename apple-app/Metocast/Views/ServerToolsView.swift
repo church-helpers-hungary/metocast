@@ -221,7 +221,7 @@ private struct CronJobEditor: View {
     }
 }
 
-/// What the upload workers are doing, and the jobs that failed.
+/// Each recording's uploads, what the upload workers are doing, and the jobs that failed.
 private struct UploadsView: View {
     let session: MetocastSession
     @State private var queues: [QueueSummaryRecord] = []
@@ -235,6 +235,12 @@ private struct UploadsView: View {
                     Task {
                         do { try await session.triggerUploads() } catch { failure = error.metocastMessage }
                     }
+                }
+            }
+            let uploaded = session.recentRecordings.filter { !$0.uploads.isEmpty }
+            if !uploaded.isEmpty {
+                Section("Recordings") {
+                    UploadsList(session: session, recordings: uploaded)
                 }
             }
             ForEach(queues, id: \.queue) { queue in
@@ -265,7 +271,7 @@ private struct UploadsView: View {
             }
         }
         .overlay {
-            if queues.isEmpty {
+            if queues.isEmpty && !session.recentRecordings.contains(where: { !$0.uploads.isEmpty }) {
                 ContentUnavailableView("Nothing Queued", systemImage: "tray", description: Text("Uploads and other background work show up here."))
             }
         }
@@ -275,6 +281,7 @@ private struct UploadsView: View {
     }
 
     private func load() async {
+        await session.loadRecordings()
         do {
             queues = try await session.queues()
             for queue in queues {

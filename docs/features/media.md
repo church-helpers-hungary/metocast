@@ -37,7 +37,8 @@ A finished job filed under an event lists **Landscape** and **Portrait** in **Fi
 a **YouTube** and a **Facebook** button. Landscape starts on YouTube and portrait on Facebook; change
 either, send one file to both places, or turn both off, then press **Upload**. A platform that isn't
 connected can't be picked, and the row says so. An event's **Recordings** list offers the same
-choice, and so does the Upload Recordings dialog in the web UI.
+choice, and so does the Upload Recordings dialog in the web UI. Once a file is on its way, the card
+shows each upload's progress, link or error; see [upload status](upload-status.md).
 
 Each file is its own recording: over the API a portrait file has `source: "portrait"`, and
 `POST /api/events/{id}/recordings/flag-upload` takes the platforms for each recording.
