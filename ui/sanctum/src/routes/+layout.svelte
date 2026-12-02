@@ -6,7 +6,7 @@
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { _ } from 'svelte-i18n';
-  import { connectWs, getAppMode, onConnectLink } from '@metocast/core-client';
+  import { connectWs, getAppMode, isHost, onConnectLink } from '@metocast/core-client';
   import type { WsStatus, HostMode, ConnectLink } from '@metocast/core-client';
   import {
     ToastOverlay,
@@ -72,6 +72,10 @@
 
   onMount(async () => {
     if (isPresenter) return;
+
+    // The Android app pads the page below the status bar natively (MainActivity),
+    // so it needs no title-bar strip at the top.
+    if (isHost() && /Android/.test(navigator.userAgent)) document.body.classList.add('android');
 
     initScheme();
 
@@ -394,6 +398,14 @@
     padding-top: 64px;
     padding-bottom: 0;
     margin-left: 0;
+  }
+
+  :global(body.android) .titlebar {
+    display: none;
+  }
+
+  :global(body.android) .content {
+    padding-top: 0;
   }
 
   :global(body.native-nav-bottom) .content {
