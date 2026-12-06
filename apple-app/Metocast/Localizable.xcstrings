@@ -2276,6 +2276,16 @@
         }
       }
     },
+    "Clean the Voice with jive-vocals" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hang tisztítása jive-vocals-szal"
+          }
+        }
+      }
+    },
     "Clean Up with AI" : {
       "localizations" : {
         "hu" : {

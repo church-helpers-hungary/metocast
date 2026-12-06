@@ -183,6 +183,15 @@ pub(super) fn check_settings(settings: &AudioSettings, channels: u32) -> Result<
     Ok(())
 }
 
+/// The missing tools a job with `settings` needs: jive-vocals only when it cleans.
+fn needed<'a>(missing: &'a [String], settings: &AudioSettings) -> Vec<&'a str> {
+    missing
+        .iter()
+        .map(String::as_str)
+        .filter(|tool| settings.clean || *tool != tools::JIVE_VOCALS.name)
+        .collect()
+}
+
 /// Where an audio master lands: the configured folder, or `Metocast Audio` in the user's
 /// Music folder. Never an existing file.
 fn output_path(config: &MediaConfig, first_source: &FsPath) -> PathBuf {
@@ -269,13 +278,14 @@ async fn queue_audio(state: &AppState, body: AudioRequest) -> Result<RenderQueue
         ));
     }
     let probed = probe_sources(state, &sources).await?;
-    if !probed.probe.missing.is_empty() {
+    let settings = body.settings.unwrap_or(probed.probe.defaults.clone());
+    let missing = needed(&probed.probe.missing, &settings);
+    if !missing.is_empty() {
         return Err(MediaError::Unavailable(format!(
             "this Mac is missing: {}",
-            probed.probe.missing.join(", ")
+            missing.join(", ")
         )));
     }
-    let settings = body.settings.unwrap_or(probed.probe.defaults);
     check_settings(&settings, probed.probe.channels)?;
     if let Some(event_id) = body.event_id {
         let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM events WHERE id = $1)")
@@ -676,11 +686,12 @@ async fn run_steps(
     std::fs::create_dir_all(work).map_err(|e| format!("cannot create {}: {e}", work.display()))?;
 
     // 1. Download
-    let jive = match probed.tools.jive_vocals.clone() {
-        Some(path) => path,
-        None => {
+    let jive = match (payload.settings.clean, probed.tools.jive_vocals.clone()) {
+        (false, _) => None,
+        (true, Some(path)) => Some(path),
+        (true, None) => {
             reporter.step(AudioStep::Download, None).await;
-            tools::ensure(&tools::JIVE_VOCALS, &state.media.tools_dir).await?
+            Some(tools::ensure(&tools::JIVE_VOCALS, &state.media.tools_dir).await?)
         }
     };
 
@@ -714,31 +725,47 @@ async fn run_steps(
     let samples = sample_count(&ffprobe, &prepared).await?;
     let duration = samples as f64 / f64::from(AUDIO_SAMPLE_RATE);
 
-    // 3. Clean
-    reporter.step(AudioStep::Clean, None).await;
-    run_jive_vocals(&jive, &prepared, work, cancel.clone()).await?;
-    let (processed, report_json, report_md) = jive_outputs(work)?;
-    let jive_report: Value = serde_json::from_slice(
-        &std::fs::read(&report_json)
-            .map_err(|e| format!("cannot read jive-vocals' report: {e}"))?,
-    )
-    .map_err(|e| format!("unreadable jive-vocals report: {e}"))?;
-    let (input_lufs, cleaned_lufs) = parse_jive_report(&jive_report)?;
+    let (processed, input_lufs, cleaned_lufs, delay, report_md) = match &jive {
+        Some(jive) => {
+            // 3. Clean
+            reporter.step(AudioStep::Clean, None).await;
+            run_jive_vocals(jive, &prepared, work, cancel.clone()).await?;
+            let (processed, report_json, report_md) = jive_outputs(work)?;
+            let jive_report: Value = serde_json::from_slice(
+                &std::fs::read(&report_json)
+                    .map_err(|e| format!("cannot read jive-vocals' report: {e}"))?,
+            )
+            .map_err(|e| format!("unreadable jive-vocals report: {e}"))?;
+            let (input_lufs, cleaned_lufs) = parse_jive_report(&jive_report)?;
 
-    // 4. Align
-    reporter.step(AudioStep::Align, Some(0.0)).await;
-    let delay = measure_delay(
-        &ffmpeg,
-        &prepared,
-        &processed,
-        duration,
-        &AudioStepProgress {
-            reporter,
-            step: AudioStep::Align,
-        },
-        cancel.clone(),
-    )
-    .await?;
+            // 4. Align
+            reporter.step(AudioStep::Align, Some(0.0)).await;
+            let delay = measure_delay(
+                &ffmpeg,
+                &prepared,
+                &processed,
+                duration,
+                &AudioStepProgress {
+                    reporter,
+                    step: AudioStep::Align,
+                },
+                cancel.clone(),
+            )
+            .await?;
+            (processed, input_lufs, cleaned_lufs, delay, Some(report_md))
+        }
+        None => {
+            reporter.step(AudioStep::Finish, None).await;
+            let lufs = loudness(&ffmpeg, &prepared, cancel.clone()).await?;
+            (
+                prepared.clone(),
+                lufs,
+                lufs,
+                align::WindowLag { lag: 0, score: 1.0 },
+                None,
+            )
+        }
+    };
 
     // 5. Finish
     reporter.step(AudioStep::Finish, Some(0.0)).await;
@@ -767,8 +794,9 @@ async fn run_steps(
         parse_ebur128(&stderr).ok_or("ffmpeg did not report the final loudness")?;
     std::fs::rename(partial, output)
         .map_err(|e| format!("cannot move the audio into place: {e}"))?;
-    let report_copy = output.with_extension("jive-vocals.md");
-    if let Err(e) = std::fs::copy(&report_md, &report_copy) {
+    if let Some(report_md) = report_md
+        && let Err(e) = std::fs::copy(&report_md, output.with_extension("jive-vocals.md"))
+    {
         tracing::warn!("media: could not keep jive-vocals' report: {e}");
     }
 
@@ -781,6 +809,27 @@ async fn run_steps(
     };
     register(state, payload, &probed.probe, output, duration, &report).await;
     Ok(report)
+}
+
+/// Integrated loudness of `file` played as dual-mono stereo, as the finished master is.
+pub(super) async fn loudness(
+    ffmpeg: &FsPath,
+    file: &FsPath,
+    cancel: watch::Receiver<bool>,
+) -> Result<f64, String> {
+    let mut args = strings(&["-hide_banner", "-nostdin", "-nostats", "-v", "info", "-i"]);
+    args.push(arg(file));
+    args.extend(strings(&[
+        "-af",
+        "pan=stereo|c0=c0|c1=c0,ebur128=peak=true:framelog=quiet",
+        "-f",
+        "null",
+        "-",
+    ]));
+    let stderr = run_ffmpeg(ffmpeg, &args, None::<(f64, &AudioStepProgress<'_>)>, cancel).await?;
+    parse_ebur128(&stderr)
+        .map(|(integrated, _)| integrated)
+        .ok_or_else(|| "ffmpeg did not report the loudness".to_string())
 }
 
 pub(super) async fn sample_count(ffprobe: &FsPath, file: &FsPath) -> Result<u64, String> {
@@ -1073,7 +1122,11 @@ async fn register(
         },
         "audio": payload.settings,
         "report": report,
-        "processedWith": format!("jive-vocals {}", tools::JIVE_VOCALS.version),
+        "processedWith": if payload.settings.clean {
+            format!("jive-vocals {}", tools::JIVE_VOCALS.version)
+        } else {
+            "ffmpeg (levelled only)".to_string()
+        },
     });
 
     super::file_recording(

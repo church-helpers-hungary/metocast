@@ -67,7 +67,7 @@ pub struct MediaConfig {
     pub bitrate_mbps: u16,
     /// 1-based source channels mixed into the stereo track, such as `1,2`.
     pub audio_channels: String,
-    /// Integrated loudness of a processed audio master, in LUFS. YouTube plays at −14.
+    /// Integrated loudness of a processed audio master, in LUFS: jive-vocals' own −16 unless set.
     pub audio_target_lufs: String,
     /// Where processed audio lands. Empty: `Metocast Audio` in the user's Music folder, since
     /// the source is often a wireless mic's own small storage.
@@ -100,7 +100,7 @@ impl Default for MediaConfig {
             crop_shift_y: "0".to_string(),
             bitrate_mbps: 100,
             audio_channels: "1,2".to_string(),
-            audio_target_lufs: YOUTUBE_LUFS.to_string(),
+            audio_target_lufs: JIVE_VOCALS_LUFS.to_string(),
             audio_output_folder: String::new(),
             jive_vocals_path: String::new(),
             sidecar_path: String::new(),
@@ -145,7 +145,8 @@ impl MediaConfig {
         let settings = AudioSettings {
             channels: Vec::new(),
             target_lufs: parse_optional(&self.audio_target_lufs, "loudness target")?
-                .unwrap_or(YOUTUBE_LUFS),
+                .unwrap_or(JIVE_VOCALS_LUFS),
+            clean: true,
         };
         settings.validate()?;
         Ok(settings)
@@ -487,8 +488,6 @@ pub struct RenderProgress {
     pub error: Option<String>,
 }
 
-/// YouTube's playback reference loudness.
-pub const YOUTUBE_LUFS: f32 = -14.0;
 /// What jive-vocals always produces, measured as a voice heard on both speakers; Metocast's
 /// finishing pass moves it to the target.
 pub const JIVE_VOCALS_LUFS: f32 = -16.0;
@@ -502,6 +501,13 @@ pub struct AudioSettings {
     /// 1-based source channels mixed into the mono voice track; empty mixes them all.
     pub channels: Vec<u32>,
     pub target_lufs: f32,
+    /// Clean the voice with jive-vocals; off, the mix is only levelled to the target.
+    #[serde(default = "cleans_by_default")]
+    pub clean: bool,
+}
+
+fn cleans_by_default() -> bool {
+    true
 }
 
 impl AudioSettings {
@@ -1074,23 +1080,25 @@ mod tests {
     }
 
     #[test]
-    fn audio_defaults_aim_at_youtube_loudness() {
+    fn audio_defaults_keep_jive_vocals_loudness_and_clean() {
         let settings = MediaConfig::default().audio_settings().unwrap();
-        assert_eq!(settings.target_lufs, YOUTUBE_LUFS);
+        assert_eq!(settings.target_lufs, JIVE_VOCALS_LUFS);
+        assert!(settings.clean);
         assert!(settings.channels.is_empty());
+        let old: AudioSettings =
+            serde_json::from_value(serde_json::json!({ "channels": [], "targetLufs": -16 }))
+                .unwrap();
+        assert!(old.clean);
         let loud = MediaConfig {
             audio_target_lufs: "-3".to_string(),
             ..MediaConfig::default()
         };
         assert!(loud.audio_settings().unwrap_err().contains("loudness"));
         let quiet = MediaConfig {
-            audio_target_lufs: " -16 ".to_string(),
+            audio_target_lufs: " -14 ".to_string(),
             ..MediaConfig::default()
         };
-        assert_eq!(
-            quiet.audio_settings().unwrap().target_lufs,
-            JIVE_VOCALS_LUFS
-        );
+        assert_eq!(quiet.audio_settings().unwrap().target_lufs, -14.0);
     }
 
     #[test]

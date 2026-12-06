@@ -122,7 +122,7 @@ export const MediaConfigSchema = z.object({
   cropShiftY: z.string(),
   bitrateMbps: z.number().int(),
   audioChannels: z.string(),
-  /** Audio masters' loudness in LUFS, as text; −14 by default. */
+  /** Audio masters' loudness in LUFS, as text; −16 (jive-vocals' own level) by default. */
   audioTargetLufs: z.string(),
   audioOutputFolder: z.string(),
   jiveVocalsPath: z.string(),
