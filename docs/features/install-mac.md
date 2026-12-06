@@ -6,10 +6,23 @@ step. It can't go through the Mac App Store. Store apps must run in the App Sand
 mode can't: it downloads and runs PostgreSQL, and runs `osascript`, `lsof`, `kill`, FFmpeg and the
 Blackmagic RAW framework from `/Applications`.
 
-CI's `Metocast-macOS.zip` is ad-hoc signed and is not notarized. Use the script below for a release
-people download.
+Each `v*` tag's release workflow signs, notarizes and attaches it as `Metocast-macOS.zip`, using
+[`scripts/notarize-mac.sh`](../../scripts/notarize-mac.sh). The same script works on a Mac by hand.
 
-## Once: certificate and notary credentials
+## Once: CI secrets
+
+The release fails until these repository secrets are set (Settings → Secrets and variables →
+Actions):
+
+- `DEVELOPER_ID_CERTIFICATE_P12`: the **Developer ID Application** certificate with its private
+  key, exported from Keychain Access as a .p12 and base64-encoded (`base64 -i cert.p12 | pbcopy`).
+  The Apple Distribution certificate in `APPSTORE_CERTIFICATE_P12` can't sign a download: Gatekeeper
+  accepts only Developer ID outside the App Store.
+- `DEVELOPER_ID_CERTIFICATE_PASSWORD`: the password chosen at export.
+- `APPSTORE_API_KEY`, `APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`: the App Store Connect API key
+  TestFlight already uses; notarytool notarizes with it.
+
+## Once, to notarize by hand: certificate and notary credentials
 
 1. Xcode → Settings → Accounts → the team → **Manage Certificates…** → **+** →
    **Developer ID Application**. Only the Account Holder can create one. The certificate lands in
@@ -44,7 +57,8 @@ The script:
 4. Staples the ticket, checks the app with Gatekeeper and writes
    `target/apple-release/Metocast-<version>-macOS.zip`.
 
-Attach that zip to the GitHub release. `DEVELOPER_ID` picks a different certificate when the
+Attach that zip to the GitHub release. `APP` signs and notarizes an app built already instead of
+building one, as CI does. `DEVELOPER_ID` picks a different certificate when the
 keychain holds more than one, and `NOTARY_PROFILE` picks a different profile.
 
 On a Mac that installs it: unzip it, move **Metocast** to Applications and open it. The first time
