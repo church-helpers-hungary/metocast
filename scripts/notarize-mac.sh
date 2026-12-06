@@ -6,6 +6,7 @@
 # Needs, once: a "Developer ID Application" certificate in the login keychain, and notarytool
 # credentials stored as the keychain profile $NOTARY_PROFILE (default metocast-notary).
 # Build the web pages and the bridge first, as for any Mac build (pnpm build, scripts/build-apple.sh).
+# APP=<path to Metocast.app> signs and notarizes an app built already (CI builds its own) instead.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,11 +20,13 @@ out=target/apple-release
 rm -rf "$derived" "$out"
 mkdir -p "$out"
 
-xcodebuild -project apple-app/Metocast.xcodeproj -scheme Metocast -configuration Release \
-  -destination 'platform=macOS,arch=arm64' -derivedDataPath "$derived" \
-  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$(date +%Y%m%d.%H%M)" build
-
-app="$derived/Build/Products/Release/Metocast.app"
+app="${APP:-}"
+if [ -z "$app" ]; then
+  xcodebuild -project apple-app/Metocast.xcodeproj -scheme Metocast -configuration Release \
+    -destination 'platform=macOS,arch=arm64' -derivedDataPath "$derived" \
+    MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$(date +%Y%m%d.%H%M)" build
+  app="$derived/Build/Products/Release/Metocast.app"
+fi
 main="$app/Contents/MacOS/Metocast"
 sign() {
   codesign --force --options runtime --timestamp --sign "$identity" "$@"
