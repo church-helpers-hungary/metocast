@@ -560,6 +560,13 @@ async fn queue_program(state: &AppState, body: ProgramRequest) -> Result<RenderQ
         // Copying the picture needs neither braw-decode nor the SDK.
         missing.retain(|tool| tool != "braw-decode" && tool != "blackmagic-raw-sdk");
     }
+    if body
+        .audio_settings
+        .as_ref()
+        .is_some_and(|audio| !audio.clean)
+    {
+        missing.retain(|tool| tool != tools::JIVE_VOCALS.name);
+    }
     if !missing.is_empty() {
         return Err(MediaError::Unavailable(format!(
             "this Mac is missing: {}",
@@ -1198,13 +1205,17 @@ async fn produce(
     let mut clock = StepClock::new(job_id);
 
     // Download
-    let jive = match audio_probed.tools.jive_vocals.clone() {
-        Some(path) => path,
-        None => {
+    let jive = match (
+        payload.audio_settings.clean,
+        audio_probed.tools.jive_vocals.clone(),
+    ) {
+        (false, _) => None,
+        (true, Some(path)) => Some(path),
+        (true, None) => {
             reporter.step(ProgramStep::Download, None).await;
             let path = tools::ensure(&tools::JIVE_VOCALS, &state.media.tools_dir).await?;
             clock.done("download");
-            path
+            Some(path)
         }
     };
 
@@ -1308,24 +1319,38 @@ async fn produce(
         cancel.clone(),
     )
     .await?;
-    audio::run_jive_vocals(&jive, &span, &clean_dir, cancel.clone()).await?;
-    let (processed, report_json, _) = audio::jive_outputs(&clean_dir)?;
-    let jive_report: Value = serde_json::from_slice(
-        &std::fs::read(&report_json)
-            .map_err(|e| format!("cannot read jive-vocals' report: {e}"))?,
-    )
-    .map_err(|e| format!("unreadable jive-vocals report: {e}"))?;
-    let (input_lufs, cleaned_lufs) = audio::parse_jive_report(&jive_report)?;
     let span_seconds = span_samples as f64 / rate;
-    let delay = audio::measure_delay(
-        &ffmpeg,
-        &span,
-        &processed,
-        span_seconds,
-        &clean_step,
-        cancel.clone(),
-    )
-    .await?;
+    let (processed, input_lufs, cleaned_lufs, delay) = match &jive {
+        Some(jive) => {
+            audio::run_jive_vocals(jive, &span, &clean_dir, cancel.clone()).await?;
+            let (processed, report_json, _) = audio::jive_outputs(&clean_dir)?;
+            let jive_report: Value = serde_json::from_slice(
+                &std::fs::read(&report_json)
+                    .map_err(|e| format!("cannot read jive-vocals' report: {e}"))?,
+            )
+            .map_err(|e| format!("unreadable jive-vocals report: {e}"))?;
+            let (input_lufs, cleaned_lufs) = audio::parse_jive_report(&jive_report)?;
+            let delay = audio::measure_delay(
+                &ffmpeg,
+                &span,
+                &processed,
+                span_seconds,
+                &clean_step,
+                cancel.clone(),
+            )
+            .await?;
+            (processed, input_lufs, cleaned_lufs, delay)
+        }
+        None => {
+            let lufs = audio::loudness(&ffmpeg, &span, cancel.clone()).await?;
+            (
+                span.clone(),
+                lufs,
+                lufs,
+                super::align::WindowLag { lag: 0, score: 1.0 },
+            )
+        }
+    };
     let cleaned = work.join("clean.wav");
     let gain_db = f64::from(payload.audio_settings.target_lufs) - cleaned_lufs;
     let stderr = audio::run_ffmpeg(
@@ -1993,7 +2018,11 @@ async fn register(
         "render": (payload.picture == PictureMode::Grade).then_some(&payload.settings),
         "audio": payload.audio_settings,
         "report": report,
-        "processedWith": format!("jive-vocals {}; lip-reader (Apple Vision)", tools::JIVE_VOCALS.version),
+        "processedWith": if payload.audio_settings.clean {
+            format!("jive-vocals {}; lip-reader (Apple Vision)", tools::JIVE_VOCALS.version)
+        } else {
+            "ffmpeg (levelled only); lip-reader (Apple Vision)".to_string()
+        },
     });
     let recording = file_recording(
         state,

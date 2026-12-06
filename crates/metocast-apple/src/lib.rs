@@ -998,6 +998,7 @@ pub enum AudioStep {
 pub struct AudioSettings {
     pub channels: Vec<u32>,
     pub target_lufs: f32,
+    pub clean: bool,
 }
 
 #[uniffi::remote(Record)]

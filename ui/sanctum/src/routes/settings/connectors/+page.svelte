@@ -260,7 +260,7 @@
       cropShiftY: form.cropShiftY || '0',
       bitrateMbps: Number(form.bitrateMbps) || 100,
       audioChannels: form.audioChannels || '1,2',
-      audioTargetLufs: form.audioTargetLufs || '-14',
+      audioTargetLufs: form.audioTargetLufs || '-16',
       audioOutputFolder: form.audioOutputFolder ?? '',
       jiveVocalsPath: form.jiveVocalsPath ?? '',
     }),

@@ -226,13 +226,17 @@ How it works: each job has five steps.
 2. **Join and mix:** ffmpeg joins the files and mixes the chosen channels to one 48 kHz voice
    track.
 3. **Clean:** [jive-vocals](https://github.com/linuxmatters/jive-vocals) removes rumble, hiss,
-   clicks and harsh "s" sounds, evens out the level and normalises to −16 LUFS.
+   clicks and harsh "s" sounds, evens out the level and normalises to −16 LUFS. Cleaning is
+   optional: turn off **Clean the Voice with jive-vocals** on the Media page (`"clean": false` in
+   the job's `settings`) and Metocast skips this step and the next, only levelling the mix to the
+   target. jive-vocals is then neither needed nor downloaded.
 4. **Align:** jive-vocals' noise reduction delays the audio slightly (about 33 ms on the church's
    mic), by an amount that depends on the recording. Metocast measures the delay against the
    source at seven points through the recording. If the points don't agree, the job fails instead
    of guessing.
 5. **Finish:** ffmpeg removes that delay, keeps the source's exact length, and lifts the level to
-   the target with a limiter. On loud passages the limiter can leave the result slightly under the
+   the target with a limiter. The target defaults to −16 LUFS, jive-vocals' own level, so
+   nothing is added unless you choose a louder one. On loud passages the limiter can leave the result slightly under the
    target, like the −14.6 LUFS in the screenshot.
 
 The result is a 24-bit, 48 kHz Broadcast WAV with the voice on both channels, stamped with the
@@ -344,7 +348,7 @@ without saving, or keep its look with **Save as Default**. Blank or 0 means "as 
 | Bitrate                   | `bitrateMbps`           | 100                                       | HEVC average; peaks may reach 1.4×                                                |
 | Audio Channels            | `audioChannels`         | `1,2`                                     | Camera channels kept in a render                                                  |
 | Output Folder             | `outputFolder`          | next to the source                        | Where renders go                                                                  |
-| Audio Loudness            | `audioTargetLufs`       | −14                                       | Loudness of audio masters (−30 to −9 LUFS)                                        |
+| Audio Loudness            | `audioTargetLufs`       | −16                                       | Loudness of audio masters (−30 to −9 LUFS)                                        |
 | Audio Output Folder       | `audioOutputFolder`     | `~/Music/Metocast Audio`                  | Where audio masters go                                                            |
 | ffmpeg Path               | `ffmpegPath`            | the bundled copy                          | Another ffmpeg (its `ffprobe` must sit next to it)                                |
 | Blackmagic RAW SDK Folder | `brawSdkPath`           | the Blackmagic RAW app                    | Where `BlackmagicRawAPI.framework` is                                             |
@@ -402,7 +406,7 @@ curl -X POST "http://<server>:3737/api/media/audio" \
   -d '{"paths": ["/Volumes/WirelessPRO 1/00015_Wireless_PRO.WAV",
                  "/Volumes/WirelessPRO 1/00016_Wireless_PRO.WAV"],
        "eventId": null,
-       "settings": {"channels": [], "targetLufs": -14}}'
+       "settings": {"channels": [], "targetLufs": -16, "clean": true}}'
 ```
 
 ```json

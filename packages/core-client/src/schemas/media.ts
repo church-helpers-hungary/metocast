@@ -136,10 +136,11 @@ export const RenderProgressSchema = z.object({
   error: z.string().nullable(),
 });
 
-/** One audio job's settings. Empty `channels` mixes them all. */
+/** One audio job's settings. Empty `channels` mixes them all; `clean: false` skips jive-vocals. */
 export const AudioSettingsSchema = z.object({
   channels: z.array(z.number().int().min(1).max(64)),
   targetLufs: z.number().min(-30).max(-9),
+  clean: z.boolean().default(true),
 });
 
 export const AudioSourceSchema = z.object({

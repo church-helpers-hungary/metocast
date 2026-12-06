@@ -87,13 +87,16 @@ final class MediaDraft {
 
     /// Tools the server lacks for the job that would run.
     var missing: [String] {
+        // A job that doesn't clean doesn't need jive-vocals.
+        let cleans = audioSettings?.clean ?? true
+        let needed = { (tools: [String]) in cleans ? tools : tools.filter { $0 != "jive-vocals" } }
         switch work {
         case .program:
-            let missing = program?.missing ?? []
+            let missing = needed(program?.missing ?? [])
             // Copying the picture needs neither braw-decode nor the SDK.
             return picture == .copy ? missing.filter { $0 != "braw-decode" && $0 != "blackmagic-raw-sdk" } : missing
         case .render: return program?.video.missing ?? []
-        case .audio: return audio?.missing ?? []
+        case .audio: return needed(audio?.missing ?? [])
         case nil: return []
         }
     }
@@ -174,7 +177,7 @@ final class MediaDraft {
                     }
                     settings = look
                 }
-                audioSettings = program.audio?.defaults ?? audioSettings ?? AudioSettings(channels: [], targetLufs: -14)
+                audioSettings = program.audio?.defaults ?? audioSettings ?? AudioSettings(channels: [], targetLufs: -16, clean: true)
                 refreshPreview()
             } else {
                 program = nil
@@ -598,7 +601,7 @@ private struct StartCard: View {
         ForEach(draft.missing, id: \.self) { tool in
             Label(advice(tool), systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
         }
-        if draft.program?.downloads.contains("jive-vocals") == true || draft.audio?.downloads.contains("jive-vocals") == true {
+        if draft.audioSettings?.clean != false, draft.program?.downloads.contains("jive-vocals") == true || draft.audio?.downloads.contains("jive-vocals") == true {
             Text("The first job downloads jive-vocals (about 53 MB).").font(.caption).foregroundStyle(.secondary)
         }
         if draft.program?.downloads.contains("whisper") == true, draft.transcripts.contains(where: { $0.language == "en" }) {
@@ -702,6 +705,7 @@ private struct OutputCard: View {
                         selection: settings.channels
                     )
                 }
+                Toggle("Clean the Voice with jive-vocals", isOn: settings.clean)
                 StepperRow(
                     "Loudness",
                     value: "\(Int(settings.wrappedValue.targetLufs)) LUFS\(settings.wrappedValue.targetLufs == -14 ? " (YouTube)" : "")",

@@ -1064,7 +1064,8 @@ fn handwritten() -> Value {
                     "required": ["channels", "targetLufs"],
                     "properties": {
                         "channels": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 64 }, "description": "1-based source channels averaged into the mono voice track; empty mixes them all", "example": [] },
-                        "targetLufs": { "type": "number", "minimum": -30, "maximum": -9, "description": "Integrated loudness of the master. jive-vocals produces −16; Metocast's finishing pass adds the difference with a limiter.", "example": -14 }
+                        "targetLufs": { "type": "number", "minimum": -30, "maximum": -9, "description": "Integrated loudness of the master. jive-vocals produces −16, the default; Metocast's finishing pass adds any difference with a limiter.", "example": -16 },
+                        "clean": { "type": "boolean", "default": true, "description": "Clean the voice with jive-vocals. When false, the mix is only levelled to the target, and jive-vocals is neither needed nor downloaded.", "example": true }
                     }
                 },
                 "AudioSource": {
