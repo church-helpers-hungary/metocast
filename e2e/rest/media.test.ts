@@ -28,7 +28,7 @@ describe.skipIf(!isLive)('Media REST API', () => {
     expect(res.body.lutMode).toBe('embedded');
     expect(res.body.aspect).toBe('16:9');
     expect(res.body.bitrateMbps).toBe(100);
-    expect(res.body.audioTargetLufs).toBe('-14');
+    expect(res.body.audioTargetLufs).toBe('-16');
   });
 
   it('PUT /api/connectors/media/config refuses a loudness target out of range', async () => {
