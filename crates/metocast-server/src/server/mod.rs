@@ -53,8 +53,11 @@ use crate::uploader::UploadService;
 
 /// Fixed port for OAuth callbacks — must match Google/Facebook Cloud Console configuration.
 pub(crate) const OAUTH_CALLBACK_PORT: u16 = 8766;
-/// Exact redirect URI registered in both Google and Facebook Cloud Consoles.
+/// Exact redirect URI registered in the Google Cloud Console.
 pub(crate) const OAUTH_REDIRECT_URI: &str = "http://127.0.0.1:8766/callback";
+/// Facebook refuses plain-HTTP redirect URIs, except `localhost` ones, which it allows
+/// without registration while the app is in Development mode.
+pub(crate) const FACEBOOK_REDIRECT_URI: &str = "http://localhost:8766/callback";
 
 #[derive(Clone)]
 pub struct AppState {

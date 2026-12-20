@@ -30,13 +30,13 @@ use crate::models::{
     untracked_recording,
 };
 use crate::server::AppState;
-use crate::server::OAUTH_REDIRECT_URI;
 use crate::server::mcp::McpConfig;
 use crate::server::order;
 use crate::server::presenter::{self, BibleReferenceType, BibleVerseContent, PresenterState};
 use crate::server::websocket::{
     broadcast_event_changed, broadcast_untracked_removed, spawn_scheduling_tasks,
 };
+use crate::server::{FACEBOOK_REDIRECT_URI, OAUTH_REDIRECT_URI};
 use metocast_core::automations::RecordButton;
 use metocast_core::media::MediaConfig;
 use metocast_core::transcription::{OPENAI_CONFIG_KEY, OpenAiConfig};
@@ -1088,7 +1088,7 @@ pub async fn execute_oauth_exchange(
         }
         "facebook" => {
             let config = state.facebook_config.read().await.clone();
-            match facebook::exchange_code(&state.pool, &config, code, OAUTH_REDIRECT_URI).await {
+            match facebook::exchange_code(&state.pool, &config, code, FACEBOOK_REDIRECT_URI).await {
                 Ok(_) => {
                     state
                         .facebook_connector
@@ -1107,7 +1107,8 @@ pub async fn execute_oauth_exchange(
 }
 
 /// Unified OAuth callback — handles both YouTube and Facebook.
-/// Google/Facebook redirect to http://127.0.0.1:8766/callback; the connector
+/// Google redirects to http://127.0.0.1:8766/callback and Facebook to
+/// http://localhost:8766/callback (the same listener); the connector
 /// is identified by looking up the state token in oauth_states.
 pub async fn oauth_callback(
     State(state): State<AppState>,
@@ -1176,7 +1177,7 @@ pub async fn facebook_auth_url(State(state): State<AppState>) -> impl IntoRespon
     let url = format!(
         "https://www.facebook.com/v19.0/dialog/oauth?client_id={}&redirect_uri={}&scope=pages_manage_posts,pages_read_engagement,publish_video&state={}",
         urlencoding::encode(&config.app_id),
-        urlencoding::encode(OAUTH_REDIRECT_URI),
+        urlencoding::encode(FACEBOOK_REDIRECT_URI),
         urlencoding::encode(&state_token),
     );
     Json(json!({ "url": url })).into_response()
