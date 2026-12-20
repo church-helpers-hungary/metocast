@@ -2865,7 +2865,7 @@ async fn handle_ws_command(
             let url = format!(
                 "https://www.facebook.com/v19.0/dialog/oauth?client_id={}&redirect_uri={}&scope=pages_manage_posts,pages_read_engagement,publish_video&state={}",
                 urlencoding::encode(&config.app_id),
-                urlencoding::encode(crate::server::OAUTH_REDIRECT_URI),
+                urlencoding::encode(crate::server::FACEBOOK_REDIRECT_URI),
                 urlencoding::encode(&state_token),
             );
             let msg = json!({ "type": "auth.facebook.url", "url": url }).to_string();
