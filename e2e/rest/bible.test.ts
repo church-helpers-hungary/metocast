@@ -53,6 +53,24 @@ describe.skipIf(!isLive)('Bible REST API', () => {
     expect(res.body.verses[0]?.text).not.toMatch(/<[^>]+>/);
   });
 
+  it.runIf(hitsUpstream).each(['RK2011_v2', 'KAROLI1908_v2', 'EFO_v2'])(
+    'GET /api/bible/verses in %s reads across chapters',
+    async (translation) => {
+      const res = await apiClient.get<BiblePassage>('/api/bible/verses', {
+        reference: 'Jn 3,35-4,2',
+        translation,
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.label).toBe('Jn 3,35-4,2');
+      expect(res.body.verses.map((v) => [v.chapter, v.verse])).toEqual([
+        [3, 35],
+        [3, 36],
+        [4, 1],
+        [4, 2],
+      ]);
+    },
+  );
+
   it.runIf(hitsUpstream)('GET /api/bible/suggest → reference suggestions', async () => {
     const res = await apiClient.get<BibleSuggestion[]>('/api/bible/suggest', { term: 'Jn' });
     expect(res.status).toBe(200);

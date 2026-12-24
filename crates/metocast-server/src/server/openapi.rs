@@ -2249,7 +2249,7 @@ fn handwritten() -> Value {
                 "get": {
                     "tags": ["Bible"],
                     "summary": "Look up a Bible passage",
-                    "description": "Fetches a passage from the upstream Bible API that matches the translation (`*_v2` codes use the V2 API, everything else szentiras.eu) and returns it in one normalised shape. The core performs the upstream request, so UIs need no CORS workaround. szentiras.eu lookups send the API key from the `szentiras` connector config; without a valid key they fail with 502.",
+                    "description": "Fetches a passage from the upstream Bible API that matches the translation (`*_v2` codes use api.nyiregyhazimetodista.hu, everything else szentiras.eu) and returns it in one normalised shape. The core performs the upstream request, so UIs need no CORS workaround. szentiras.eu lookups send the API key from the `szentiras` connector config; without a valid key they fail with 502.",
                     "operationId": "getBiblePassage",
                     "parameters": [
                         {
@@ -2263,8 +2263,8 @@ fn handwritten() -> Value {
                             "name": "translation",
                             "in": "query",
                             "required": true,
-                            "description": "Translation code",
-                            "schema": { "type": "string", "enum": ["UF_v2", "RUF_v2", "RUF", "KG", "KNB", "SZIT", "BD", "STL"] }
+                            "description": "Translation code. RK2011_v2 (Revideált Károli 2011), KAROLI1908_v2 and EFO_v2 (Egyszerű fordítás) number verses as the v2 Bible API does, which in places is the English numbering (Joel 2:28 rather than Jóel 3,1).",
+                            "schema": { "type": "string", "enum": ["UF_v2", "RUF_v2", "RK2011_v2", "KAROLI1908_v2", "EFO_v2", "RUF", "KG", "KNB", "SZIT", "BD", "STL"] }
                         }
                     ],
                     "responses": {

@@ -19,7 +19,7 @@ SZIT, BD** and **STL**.
   \`JHN_3_16\` (USX book code, chapter, verse).
 - **Autocomplete** — as you type a reference the app queries \`/kereses/suggest\`, which is
   public and needs no key.
-- The two \`*_v2\` translations come from a different service and are unaffected by this
+- The \`*_v2\` translations come from a different service and are unaffected by this
   connector.
 
 ### API key
