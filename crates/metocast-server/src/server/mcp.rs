@@ -27,6 +27,7 @@ use axum::{
     },
     routing::post,
 };
+use base64::Engine;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -45,6 +46,11 @@ const RING: usize = 500;
 const SESSION_IDLE: Duration = Duration::from_secs(15 * 60);
 const MAX_WAIT_MS: u64 = 25_000;
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+/// The largest file a tool takes: the welcome photos' limit. A route may allow less.
+const MAX_FILE: usize = 40 * 1024 * 1024;
+/// Room for a `MAX_FILE` in base64 (4/3 of its size, plus a line break every 76 characters, each
+/// four characters long as JSON's `\r\n`) and the call around it.
+const MAX_REQUEST: usize = 60 * 1024 * 1024;
 
 /// Stored under `mcp_config` and edited through `/api/connectors/mcp/config`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -184,6 +190,8 @@ const REST: &[(&str, &str, &str, &str)] = &[
     ("GET", "/presenter/welcome", "presenter_welcome_get", "Read the welcome screen's greeting, blessing line, church name and language, and which month photos are replaced"),
     ("PUT", "/presenter/welcome", "presenter_welcome_set", "Set the welcome screen's greeting, blessing line, church name and language (hu or en)"),
     ("DELETE", "/presenter/welcome/photos/{number}", "presenter_welcome_photo_reset", "Put a month's welcome photo (1-12, January-December) back to its default"),
+    ("PUT", "/presenter/welcome/photos/{number}", "presenter_welcome_photo_set", "Replace a month's welcome photo (1-12, January-December) with an image (JPEG, PNG, WebP, up to 40 MB), cropped to 16:9; pass the image as `path` or `data`"),
+    ("PUT", "/presenter/welcome/logo", "presenter_welcome_logo_set", "Replace the welcome screen's logo with a PNG or SVG (up to 5 MB); pass the image as `path` or `data`"),
     ("DELETE", "/presenter/welcome/logo", "presenter_welcome_logo_remove", "Remove the welcome screen's logo"),
     ("GET", "/keynote/status", "keynote.status", "Keynote status"),
     ("POST", "/keynote/open", "keynote.open", "Open a deck in Keynote"),
@@ -211,11 +219,9 @@ const EXCLUDED: &[(&str, &str, &str)] = &[
     ("POST", "/auth/callback", "finishes OAuth started by a client device; handled via the app"),
     ("GET", "/connectors/{name}/config/secrets", "reveals stored credentials; loopback and admin token only"),
     ("GET", "/connectors/youtube/stream-key", "returns the live stream key, which would sit in the agent's transcript; use connectors_youtube_schedule or the push_youtube tools, which send it on without showing it"),
-    ("GET", "/presenter/welcome/photos/{number}", "a JPEG, which an agent can't use; the photo is set in the app"),
-    ("PUT", "/presenter/welcome/photos/{number}", "takes image bytes from the operator's computer, not JSON"),
+    ("GET", "/presenter/welcome/photos/{number}", "a JPEG, which an agent can't use"),
     ("GET", "/presenter/welcome/logo", "a PNG or SVG, which an agent can't use"),
     ("GET", "/presenter/welcome/preview/{number}", "an SVG picture of the slide, for the settings' preview"),
-    ("PUT", "/presenter/welcome/logo", "takes image bytes from the operator's computer, not JSON"),
     ("GET", "/connectors/facebook/stream-key", "returns the live stream key, which would sit in the agent's transcript; use connectors_facebook_schedule, which sends it on without showing it"),
 ];
 
@@ -319,6 +325,8 @@ impl Tool {
                 || label.contains(".stream.")
                 || label.contains(".record.stop")
                 || label == "recorders.stop"
+                // the image it replaces is not kept
+                || matches!(label, "presenter_welcome_photo_set" | "presenter_welcome_logo_set")
                 // overwrites what the public sees on the video
                 || label == "recordings_youtube_update"
                 || label.ends_with("commands.send"));
@@ -386,7 +394,8 @@ fn inline_refs(value: &mut Value, schemas: &Value, depth: u8) {
     }
 }
 
-/// `path params` + `query` + `body`, taken from the OpenAPI operation.
+/// `path params` + `query` + `body`, taken from the OpenAPI operation. A body that is a file
+/// becomes `path` or `data`; see `file_bytes`.
 fn rest_input(spec: &Value, method: &str, path: &str) -> Value {
     let operation = &spec["paths"][format!("/api{path}")][method.to_lowercase()];
     let schemas = &spec["components"]["schemas"];
@@ -424,7 +433,16 @@ fn rest_input(spec: &Value, method: &str, path: &str) -> Value {
         );
     }
     let body = &operation["requestBody"];
-    if body.is_object() {
+    if body["content"]["application/octet-stream"].is_object() {
+        properties.insert(
+            "path".into(),
+            json!({ "type": "string", "description": "A file on the server's disk, for an agent running on that computer. Pass this or `data`, not both." }),
+        );
+        properties.insert(
+            "data".into(),
+            json!({ "type": "string", "contentEncoding": "base64", "description": "The file's bytes in base64, when the file is not on the server's computer. Pass this or `path`, not both." }),
+        );
+    } else if body.is_object() {
         let mut schema = body["content"]["application/json"]["schema"].clone();
         if schema.is_null() {
             schema = json!({ "type": "object" });
@@ -1000,7 +1018,7 @@ async fn handle(State(state): State<McpState>, req: Request) -> Response {
         Ok(admitted) => admitted,
         Err(response) => return *response,
     };
-    let Ok(bytes) = axum::body::to_bytes(body, 4 * 1024 * 1024).await else {
+    let Ok(bytes) = axum::body::to_bytes(body, MAX_REQUEST).await else {
         return refuse(StatusCode::PAYLOAD_TOO_LARGE, "Request body too large.");
     };
     let Ok(message) = serde_json::from_slice::<Value>(&bytes) else {
@@ -1293,7 +1311,43 @@ async fn run_tool(state: &McpState, call: &Call, tool: &Tool, args: Value) -> (S
             "MCP settings can only be changed by the operator, in the Metocast app.".into(),
             true,
         ),
-        Op::Rest(method, path) => call_rest(state, call, method, path, &args).await,
+        // Only a route whose body is a file has `data`; every other body is under `body`.
+        Op::Rest(method, path) if tool.input["properties"]["data"].is_object() => {
+            match file_bytes(&args, call.peer).await {
+                Ok(file) => call_rest(state, call, method, path, &args, Some(file)).await,
+                Err(message) => (message, true),
+            }
+        }
+        Op::Rest(method, path) => call_rest(state, call, method, path, &args, None).await,
+    }
+}
+
+/// The file a tool was given: read from the server's disk (`path`) or decoded (`data`). Only a
+/// caller on this machine may name a path: the rest could look through its files.
+async fn file_bytes(args: &Value, peer: Option<SocketAddr>) -> Result<Vec<u8>, String> {
+    match (args["path"].as_str(), args["data"].as_str()) {
+        (Some(_), None) if peer.is_some_and(|peer| !peer.ip().to_canonical().is_loopback()) => {
+            Err("`path` only works from the server's own computer; pass the file as `data`".into())
+        }
+        (Some(path), None) => {
+            let unreadable = |error: std::io::Error| format!("Can't read {path}: {error}");
+            let info = tokio::fs::metadata(path).await.map_err(unreadable)?;
+            if !info.is_file() {
+                return Err(format!("{path} is not a file"));
+            }
+            if info.len() > MAX_FILE as u64 {
+                return Err(format!("{path} is larger than 40 MB"));
+            }
+            tokio::fs::read(path).await.map_err(unreadable)
+        }
+        (None, Some(data)) => {
+            // Email attachments arrive with their base64 wrapped into lines.
+            let packed: String = data.split_ascii_whitespace().collect();
+            base64::engine::general_purpose::STANDARD
+                .decode(packed)
+                .map_err(|error| format!("`data` is not valid base64: {error}"))
+        }
+        _ => Err("Pass the file as either `path` or `data`".into()),
     }
 }
 
@@ -1303,6 +1357,7 @@ async fn call_rest(
     method: &str,
     path: &str,
     args: &Value,
+    file: Option<Vec<u8>>,
 ) -> (String, bool) {
     let mut uri = String::from("/api");
     for segment in path.split('/').filter(|s| !s.is_empty()) {
@@ -1340,9 +1395,13 @@ async fn call_rest(
     if let Some(token) = &call.auth {
         builder = builder.header(header::AUTHORIZATION, token);
     }
-    let body = match &args["body"] {
-        Value::Null => Body::empty(),
-        body => {
+    let body = match (file, &args["body"]) {
+        (Some(file), _) => {
+            builder = builder.header(header::CONTENT_TYPE, "application/octet-stream");
+            Body::from(file)
+        }
+        (None, Value::Null) => Body::empty(),
+        (None, body) => {
             builder = builder.header(header::CONTENT_TYPE, "application/json");
             Body::from(body.to_string())
         }
@@ -1619,6 +1678,43 @@ mod tests {
         assert!(stubs.is_empty(), "stub operations: {stubs:?}");
     }
 
+    #[tokio::test]
+    async fn a_file_comes_from_disk_or_base64() {
+        let dir = std::env::temp_dir().join(format!("metocast-mcp-{}", Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("photo.jpg");
+        std::fs::write(&path, b"photo").unwrap();
+        let read = file_bytes(&json!({ "path": path }), None).await;
+        assert_eq!(read.unwrap(), b"photo");
+        let wrapped = file_bytes(&json!({ "data": "cGhv\r\ndG8=\r\n" }), None).await;
+        assert_eq!(wrapped.unwrap(), b"photo");
+        let here = Some(SocketAddr::from(([127, 0, 0, 1], 5000)));
+        let lan = Some(SocketAddr::from(([192, 0, 2, 10], 5000)));
+        assert!(file_bytes(&json!({ "path": path }), here).await.is_ok());
+        assert!(file_bytes(&json!({ "path": path }), lan).await.is_err());
+        assert!(
+            file_bytes(&json!({ "data": "cGhvdG8=" }), lan)
+                .await
+                .is_ok()
+        );
+        for bad in [
+            json!({}),
+            json!({ "path": path, "data": "cGhvdG8=" }),
+            json!({ "path": dir }),
+            json!({ "path": dir.join("missing.jpg") }),
+            json!({ "data": "not base64!" }),
+        ] {
+            assert!(
+                file_bytes(&bad, None).await.is_err(),
+                "{bad} should be refused"
+            );
+        }
+        let large = std::fs::File::create(&path).unwrap();
+        large.set_len(MAX_FILE as u64 + 1).unwrap();
+        assert!(file_bytes(&json!({ "path": path }), None).await.is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn destructive_tools_are_marked() {
         let find = |name: &str| catalog().iter().find(|tool| tool.name == name).unwrap();
@@ -1634,6 +1730,8 @@ mod tests {
             "transcripts_cleanup",
             "events_translate_title",
             "media_programs_subtitles",
+            "presenter_welcome_photo_set",
+            "presenter_welcome_logo_set",
             "recordings_youtube_update",
             "recordings_subtitles_add",
             "recordings_subtitles_from_transcript",

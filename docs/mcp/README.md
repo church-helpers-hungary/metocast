@@ -101,6 +101,9 @@ update notifications (see Subscriptions below); a `GET` without that answers `40
 - **Tools** for every REST operation and every WebSocket command, one per operation, named like
   `events_create`, `obs_stream_start`, `media_renders_start`. Each carries `readOnlyHint`,
   `destructiveHint` and `idempotentHint`. Inputs are JSON Schema taken from the code.
+- **Files** for the tools that take one (`presenter_welcome_photo_set`, `presenter_welcome_logo_set`):
+  `path` names a file on the server's disk and is refused from another computer, `data` carries the
+  bytes in base64 from an agent anywhere.
 - **`events_poll`** for what changed: connector status, event and recording changes, upload
   progress, notifications, transcript lines. Pass the `next` cursor from the last call back as
   `since`, and `wait_ms` to wait for something new. Message types are listed in
