@@ -5,7 +5,9 @@
  * through the connector config, the same switch the Mac app uses.
  */
 
-import { networkInterfaces } from 'node:os';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { networkInterfaces, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { apiClient } from '../helpers/client';
 
@@ -179,6 +181,44 @@ describe.skipIf(!isLive)('MCP server', () => {
 
     const removed = await call('events_delete', { id });
     expect(removed.isError).toBe(false);
+  });
+
+  it('replaces and resets a welcome photo and the logo', async () => {
+    const replaced = async () =>
+      (JSON.parse((await call('presenter_welcome_get')).text) as { replacedPhotos: number[] })
+        .replacedPhotos;
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const dir = mkdtempSync(join(tmpdir(), 'metocast-welcome-'));
+    const path = join(dir, 'photo.png');
+    writeFileSync(path, Buffer.from(png, 'base64'));
+    try {
+      for (const image of [{ data: png }, { path }]) {
+        const set = await call('presenter_welcome_photo_set', { number: 4, ...image });
+        expect(set, set.text).toMatchObject({ isError: false });
+        expect(await replaced()).toContain(4);
+        expect((await call('presenter_welcome_photo_reset', { number: 4 })).isError).toBe(false);
+        expect(await replaced()).not.toContain(4);
+      }
+      expect((await call('presenter_welcome_logo_set', { path })).isError).toBe(false);
+    } finally {
+      await call('presenter_welcome_photo_reset', { number: 4 });
+      await call('presenter_welcome_logo_remove');
+      rmSync(dir, { recursive: true });
+    }
+
+    const text = Buffer.from('not an image').toString('base64');
+    const notImage = await call('presenter_welcome_photo_set', { number: 4, data: text });
+    expect(notImage.isError).toBe(true);
+    expect(notImage.text).toContain("isn't a photo");
+    const noMonth = await call('presenter_welcome_photo_set', { number: 13, data: png });
+    expect(noMonth.isError).toBe(true);
+    expect(noMonth.text).toContain('1 to 12');
+    // Larger than the 4 MB a call could be before files were accepted.
+    const large = Buffer.alloc(6 * 1024 * 1024).toString('base64');
+    const tooLarge = await call('presenter_welcome_logo_set', { data: large });
+    expect(tooLarge.isError).toBe(true);
+    expect(tooLarge.text).toContain('413');
   });
 
   it('turns a failing command into a tool error, not a protocol error', async () => {

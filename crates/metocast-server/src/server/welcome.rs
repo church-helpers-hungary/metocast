@@ -837,6 +837,11 @@ pub async fn put_settings(
     }
 }
 
+fn no_such_month() -> axum::response::Response {
+    let error = "The photo's number is its month, 1 to 12";
+    (StatusCode::NOT_FOUND, Json(json!({ "error": error }))).into_response()
+}
+
 fn photo_number(number: usize) -> Option<usize> {
     (1..=PHOTO_COUNT).contains(&number).then_some(number)
 }
@@ -846,7 +851,7 @@ pub async fn get_photo(
     Path(number): Path<usize>,
 ) -> impl IntoResponse {
     let Some(number) = photo_number(number) else {
-        return StatusCode::NOT_FOUND.into_response();
+        return no_such_month();
     };
     match photo(&state.pool, state.media.tools_dir(), number).await {
         Ok(Some(bytes)) => ([(header::CONTENT_TYPE, "image/jpeg")], bytes).into_response(),
@@ -869,7 +874,7 @@ pub async fn put_photo(
     body: Bytes,
 ) -> impl IntoResponse {
     let Some(number) = photo_number(number) else {
-        return StatusCode::NOT_FOUND.into_response();
+        return no_such_month();
     };
     let photo = match image::load_from_memory(&body) {
         Ok(photo) => photo.resize_to_fill(1920, 1080, image::imageops::FilterType::CatmullRom),
@@ -890,7 +895,7 @@ pub async fn delete_photo(
 ) -> impl IntoResponse {
     match photo_number(number) {
         Some(n) => remove(&state.pool, &photo_name(n)).await,
-        None => StatusCode::NOT_FOUND.into_response(),
+        None => no_such_month(),
     }
 }
 
@@ -901,7 +906,7 @@ pub async fn get_preview(
     Path(number): Path<usize>,
 ) -> impl IntoResponse {
     let Some(number) = photo_number(number) else {
-        return StatusCode::NOT_FOUND.into_response();
+        return no_such_month();
     };
     let stored = match load_settings(&state.pool).await {
         Ok(stored) => stored,

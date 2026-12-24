@@ -89,15 +89,21 @@ seconds to draw a full-screen photo itself.
 
 ## Entry points
 
-| Does                          | REST                                             | MCP tool                        |
-| ----------------------------- | ------------------------------------------------ | ------------------------------- |
-| Read the settings             | `GET /api/presenter/welcome`                     | `presenter_welcome_get`         |
-| Change the text or language   | `PUT /api/presenter/welcome`                     | `presenter_welcome_set`         |
-| Get a month's photo (1–12)    | `GET /api/presenter/welcome/photos/{n}`          |                                 |
-| Preview a month's slide (SVG) | `GET /api/presenter/welcome/preview/{n}`         |                                 |
-| Replace a photo (image bytes) | `PUT /api/presenter/welcome/photos/{n}`          |                                 |
-| Reset a photo                 | `DELETE /api/presenter/welcome/photos/{n}`       | `presenter_welcome_photo_reset` |
-| Get, set or remove the logo   | `GET`/`PUT`/`DELETE /api/presenter/welcome/logo` | `presenter_welcome_logo_remove` |
+| Does                          | REST                                       | MCP tool                        |
+| ----------------------------- | ------------------------------------------ | ------------------------------- |
+| Read the settings             | `GET /api/presenter/welcome`               | `presenter_welcome_get`         |
+| Change the text or language   | `PUT /api/presenter/welcome`               | `presenter_welcome_set`         |
+| Get a month's photo (1–12)    | `GET /api/presenter/welcome/photos/{n}`    |                                 |
+| Preview a month's slide (SVG) | `GET /api/presenter/welcome/preview/{n}`   |                                 |
+| Replace a photo (image bytes) | `PUT /api/presenter/welcome/photos/{n}`    | `presenter_welcome_photo_set`   |
+| Reset a photo                 | `DELETE /api/presenter/welcome/photos/{n}` | `presenter_welcome_photo_reset` |
+| Get the logo                  | `GET /api/presenter/welcome/logo`          |                                 |
+| Replace the logo              | `PUT /api/presenter/welcome/logo`          | `presenter_welcome_logo_set`    |
+| Remove the logo               | `DELETE /api/presenter/welcome/logo`       | `presenter_welcome_logo_remove` |
+
+The two MCP tools that replace an image take it as `path`, a file on the server's disk, or as
+`data`, the file's bytes in base64, for an agent on another computer. Pass one of them. The limits
+are the REST ones: 40 MB for a photo, 5 MB for the logo (PNG or SVG).
 
 The slide itself arrives as the usual `presenter.state` push (`renderMode: "svg"`). Replaced photos and the logo are kept in the database, so they travel with
 backups.
