@@ -4150,6 +4150,26 @@
         }
       }
     },
+    "from the last slide" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "az utolsó diától"
+          }
+        }
+      }
+    },
+    "from slide %lld" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a(z) %lld. diától"
+          }
+        }
+      }
+    },
     "GAMMA" : {
       "localizations" : {
         "hu" : {
@@ -8342,6 +8362,16 @@
         }
       }
     },
+    "Slide Number" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dia száma"
+          }
+        }
+      }
+    },
     "Slides" : {
       "localizations" : {
         "hu" : {
@@ -8558,6 +8588,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Indítás…"
+          }
+        }
+      }
+    },
+    "Starts at" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kezdés"
           }
         }
       }

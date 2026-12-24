@@ -80,7 +80,7 @@ const REST: &[(&str, &str, &str, &str)] = &[
     ("POST", "/events/{id}/stream/{platform}/stop", "events.stream.stop", "End the event's live YouTube or Facebook broadcast"),
     ("POST", "/events/{id}/slides", "events_slides_create", "Build the event's Bible-reading slide deck"),
     ("GET", "/events/{id}/order", "events_order_get", "An event's Order of Service: its songs, Bible readings and blocks, in order"),
-    ("PUT", "/events/{id}/order", "events_order_set", "Replace an event's Order of Service; steps keep their ids to stay the live step. Send the whole list after each edit"),
+    ("PUT", "/events/{id}/order", "events_order_set", "Replace an event's Order of Service; steps keep their ids to stay the live step. Send the whole list after each edit. A song's `startSlide` picks the slide its deck opens at: -1 is the last verse"),
     ("GET", "/events/{id}/recordings", "recordings.list", "List an event's recordings"),
     ("POST", "/events/{id}/recordings", "recordings.create", "Attach a recording file to an event"),
     ("DELETE", "/events/{id}/recordings/{recording_id}", "recordings.delete", "Remove a recording from an event"),

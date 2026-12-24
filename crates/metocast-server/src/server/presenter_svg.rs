@@ -398,9 +398,25 @@ fn mime_for_zip_path(path: &str) -> Option<&'static str> {
         _ => None,
     }
 }
-fn slide_entry_names(
+
+/// The deck's slides in presentation order, or by file number when the deck lists none.
+pub(super) fn slide_entry_names(
     archive: &mut ZipArchive<fs::File>,
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    if let Some(presentation) = read_zip_entry_optional(archive, "ppt/presentation.xml")?
+        && let Some(rels) = read_zip_entry_optional(archive, "ppt/_rels/presentation.xml.rels")?
+    {
+        let rels = parse_relationships(&rels)?;
+        let names: Vec<String> = parse_slide_ids(&presentation)?
+            .iter()
+            .filter_map(|id| rels.get(id))
+            .map(|target| resolve_zip_path("ppt", target))
+            .filter(|name| archive.index_for_name(name).is_some())
+            .collect();
+        if !names.is_empty() {
+            return Ok(names);
+        }
+    }
     let mut names = Vec::new();
     for i in 0..archive.len() {
         let entry = archive.by_index(i)?;
@@ -415,6 +431,29 @@ fn slide_entry_names(
     }
     names.sort_by_key(|name| slide_number(name).unwrap_or(0));
     Ok(names)
+}
+
+/// The relationship ids in `p:sldIdLst`, in order.
+fn parse_slide_ids(xml: &[u8]) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut ids = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf)? {
+            Event::Start(e) | Event::Empty(e) if local_name(e.name().into_inner()) == b"sldId" => {
+                // `id` and `r:id` share a local name, so match the prefixed one.
+                ids.extend(
+                    e.attributes()
+                        .flatten()
+                        .filter(|attr| attr.key.into_inner().ends_with(b":id"))
+                        .map(|attr| String::from_utf8_lossy(attr.value.as_ref()).to_string()),
+                );
+            }
+            Event::Eof => return Ok(ids),
+            _ => {}
+        }
+        buf.clear();
+    }
 }
 
 fn slide_number(name: &str) -> Option<u32> {
@@ -1728,6 +1767,37 @@ mod tests {
             shrink_media("ppt/media/b.png", "image/png", garbage.clone(), 1280, 720),
             ("image/png", garbage)
         );
+    }
+
+    #[test]
+    fn slides_come_in_presentation_order_not_file_order() {
+        use std::io::Write as _;
+
+        let path =
+            std::env::temp_dir().join(format!("metocast-slide-order-{}.pptx", std::process::id()));
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, xml) in [
+            (
+                "ppt/presentation.xml",
+                r#"<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId9"/><p:sldId id="257" r:id="rId1"/></p:sldIdLst></p:presentation>"#,
+            ),
+            (
+                "ppt/_rels/presentation.xml.rels",
+                r#"<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/><Relationship Id="rId9" Target="/ppt/slides/slide2.xml"/></Relationships>"#,
+            ),
+            ("ppt/slides/slide1.xml", "<p:sld/>"),
+            ("ppt/slides/slide2.xml", "<p:sld/>"),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(xml.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+
+        let mut archive = ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
+        let names = slide_entry_names(&mut archive).unwrap();
+        metocast_core::best_effort::remove_file_if_present(&path);
+        assert_eq!(names, ["ppt/slides/slide2.xml", "ppt/slides/slide1.xml"]);
     }
 
     /// The deck that motivated shrinking: one big photo shown on four slides.

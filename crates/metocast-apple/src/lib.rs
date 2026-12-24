@@ -578,6 +578,9 @@ pub struct OrderItemRecord {
     pub reference: Option<String>,
     pub translation: Option<String>,
     pub notes: String,
+    /// Song: the slide its deck opens at; -1 is the last one with text, none the first.
+    #[uniffi(default = None)]
+    pub start_slide: Option<i32>,
 }
 
 impl From<OrderItem> for OrderItemRecord {
@@ -591,6 +594,7 @@ impl From<OrderItem> for OrderItemRecord {
             reference: item.reference,
             translation: item.translation,
             notes: item.notes,
+            start_slide: item.start_slide,
         }
     }
 }
@@ -2591,6 +2595,7 @@ impl AppleClient {
                     reference: item.reference,
                     translation: item.translation,
                     notes: item.notes,
+                    start_slide: item.start_slide,
                 })
             })
             .collect::<Result<Vec<_>, AppleError>>()?;

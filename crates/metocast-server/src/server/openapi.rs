@@ -1802,6 +1802,7 @@ fn handwritten() -> Value {
                     "kind": { "type": "string", "enum": ["song", "bible", "block", "announcements", "text"], "description": "`announcements` shows its notes as bullet slides; `text` is one slide of its title and its notes as paragraphs" },
                     "title": { "type": "string", "maxLength": 200, "description": "Required for a block, the announcements and a text slide, and for a song with no deck" },
                     "deckPath": { "type": "string", "description": "Song: a deck on the server's disk. Optional: a song with none leaves the screen as it is" },
+                    "startSlide": { "type": ["integer", "null"], "description": "Song: the slide its deck opens at when the step is shown. 1 is the first slide (the default); -1 is the last slide with text, for a closing verse sung after the blessing, and -2 the one before it. Blank closing slides are not counted from the end; 0 is refused" },
                     "bibleType": { "type": "string", "enum": ["textus", "leckio"], "description": "Bible: which of the event's readings. Leave it out for a reading of the step's own" },
                     "reference": { "type": "string", "maxLength": 200, "description": "Bible without `bibleType`: the passage, e.g. Zsolt 23. Its verses are looked up when the list is saved (a reference that finds none is refused) and stored, so showing it needs no network" },
                     "translation": { "type": "string", "description": "The translation of `reference`, e.g. RUF_v2 (the default) or KG" },
@@ -1826,6 +1827,7 @@ fn handwritten() -> Value {
                     "kind": { "type": "string", "enum": ["song", "bible", "block", "announcements", "text"], "description": "`announcements` shows its notes as bullet slides; `text` is one slide of its title and its notes as paragraphs" },
                     "title": { "type": "string", "maxLength": 200, "description": "Required for a block" },
                     "deckPath": { "type": "string", "description": "Song: a deck on the server's disk" },
+                    "startSlide": { "type": ["integer", "null"], "description": "Song: the slide its deck opens at when the step is shown. 1 is the first slide (the default); -1 is the last slide with text, for a closing verse sung after the blessing, and -2 the one before it. Blank closing slides are not counted from the end; 0 is refused. Left out, a step sent with its `id` keeps the stored one; null clears it" },
                     "bibleType": { "type": "string", "enum": ["textus", "leckio"], "description": "Bible: which of the event's readings. Leave it out for a reading of the step's own" },
                     "reference": { "type": "string", "maxLength": 200, "description": "Bible without `bibleType`: the passage, e.g. Zsolt 23. Its verses are looked up when the list is saved (a reference that finds none is refused) and stored, so showing it needs no network" },
                     "translation": { "type": "string", "description": "The translation of `reference`, e.g. RUF_v2 (the default) or KG" },
@@ -1841,6 +1843,7 @@ fn handwritten() -> Value {
                     "kind": { "type": "string", "enum": ["song", "bible", "block", "announcements", "text"], "description": "`announcements` shows its notes as bullet slides; `text` is one slide of its title and its notes as paragraphs" },
                     "title": { "type": "string", "maxLength": 200, "description": "Required for a block" },
                     "deckPath": { "type": "string", "description": "Song: a deck on the server's disk" },
+                    "startSlide": { "type": ["integer", "null"], "description": "Song: the slide its deck opens at when the step is shown. 1 is the first slide (the default); -1 is the last slide with text, for a closing verse sung after the blessing, and -2 the one before it. Blank closing slides are not counted from the end; 0 is refused" },
                     "bibleType": { "type": "string", "enum": ["textus", "leckio"], "description": "Bible: which of the event's readings. Leave it out for a reading of the step's own" },
                     "reference": { "type": "string", "maxLength": 200, "description": "Bible without `bibleType`: the passage, e.g. Zsolt 23. Its verses are looked up when the list is saved (a reference that finds none is refused) and stored, so showing it needs no network" },
                     "translation": { "type": "string", "description": "The translation of `reference`, e.g. RUF_v2 (the default) or KG" },
@@ -1914,7 +1917,7 @@ fn handwritten() -> Value {
                 "post": {
                     "tags": ["Events"],
                     "summary": "Create event",
-                    "description": "Creates the event with the default Order of Service: the welcome slide (a text step named after the welcome screen's greeting), Song 1, Song 2, Lekció, Song 3, Textus, Preaching, Song 4, Hirdetések (the announcements), Áldás, Song 4 last part. The songs have no deck until one is picked; read and change the steps with `/api/events/{id}/order`.",
+                    "description": "Creates the event with the default Order of Service: the welcome slide (a text step named after the welcome screen's greeting), Song 1, Song 2, Lekció, Song 3, Textus, Preaching, Song 4, Hirdetések (the announcements), Áldás, Song 4 last part (which opens at its last slide with text). The songs have no deck until one is picked; read and change the steps with `/api/events/{id}/order`.",
                     "operationId": "createEvent",
                     "requestBody": {
                         "required": true,

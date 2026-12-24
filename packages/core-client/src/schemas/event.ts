@@ -174,6 +174,8 @@ export const OrderItemSchema = z.object({
   /** The translation of `reference`; RUF_v2 when absent. */
   translation: z.string().nullish(),
   notes: z.string().default(''),
+  /** The slide a song's deck opens at: 1 is the first (as when absent), -1 the last with text. */
+  startSlide: z.number().int().nullish(),
 });
 
 export const EventOrderSchema = z.object({ items: z.array(OrderItemSchema) });
