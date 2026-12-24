@@ -768,6 +768,7 @@ async fn deck(
         slides: vec![SlideContent {
             index: 1,
             paragraphs: text,
+            footer_only: false,
         }],
         svg_slides: vec![SvgSlideContent {
             index: 1,

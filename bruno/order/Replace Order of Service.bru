@@ -32,7 +32,7 @@ body:json {
       { "kind": "block", "title": "Beiktatás", "notes": "Kovács Zoltán" },
       { "kind": "song", "title": "Ó, hála az Úrnak (47)", "deckPath": "/Users/operator/Songs/47.pptx", "notes": "2. vers – közben kollekta" },
       { "kind": "announcements", "title": "Hirdetések", "notes": "Csütörtökön 18 órakor bibliaóra\nSzombaton ifjúsági alkalom\nJövő vasárnap úrvacsora" },
-      { "kind": "song", "title": "Záró énekvers" }
+      { "kind": "song", "title": "Záró énekvers", "deckPath": "/Users/operator/Songs/47.pptx", "startSlide": -1 }
     ]
   }
 }
@@ -42,6 +42,10 @@ docs {
   `order.state` is sent again too, so a renamed live step shows everywhere. Send a step's `id`
   back to keep it, so the step on screen stays current. The apps send the whole list after every
   edit (add, rename, reorder, delete).
+
+  A song's `startSlide` is the slide its deck opens at: 1 is the first (the default), -1 the last
+  one with text, -2 the one before it. 0 is refused. A step sent with its `id` but
+  without `startSlide` keeps the stored one; null clears it.
 }
 
 tests {

@@ -129,7 +129,8 @@ impl KeynoteConnector {
         Ok(())
     }
 
-    pub async fn goto(&self, slide: u32) -> Result<(), String> {
+    /// Shows a slide by number; a negative one counts from the end (-1 is the last).
+    pub async fn goto(&self, slide: i64) -> Result<(), String> {
         let script = format!(r#"tell application "Keynote" to show slide {slide} of document 1"#);
         Self::run_applescript(&script).await?;
         Ok(())

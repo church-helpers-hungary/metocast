@@ -348,6 +348,10 @@ pub struct OrderItem {
     /// For the people leading: the key, the verses to sing, who reads.
     #[serde(default)]
     pub notes: String,
+    /// Song: the slide its deck opens at. 1 is the first, -1 the last one with text (a blank
+    /// closing slide doesn't count), -2 the one before it. Absent: the first.
+    #[serde(default)]
+    pub start_slide: Option<i32>,
 }
 
 /// `GET`/`PUT /api/events/{id}/order`: the whole list, in order.

@@ -42,6 +42,9 @@ pub struct ParagraphContent {
 pub struct SlideContent {
     pub index: u32,
     pub paragraphs: Vec<ParagraphContent>,
+    /// All its text is a date, footer or slide number: the slide looks blank.
+    #[serde(skip)]
+    pub footer_only: bool,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -172,7 +175,16 @@ fn push_line(lines: &mut Vec<String>, current: &mut String) {
     }
 }
 
-/// Parse all visible text from a single slide's XML.
+/// Whether a placeholder (`p:ph`) holds the date, the footer or the slide number.
+fn is_footer_placeholder(e: &quick_xml::events::BytesStart<'_>) -> bool {
+    e.attributes().flatten().any(|attr| {
+        attr.key.into_inner() == b"type"
+            && matches!(attr.value.as_ref(), b"dt" | b"ftr" | b"sldNum")
+    })
+}
+
+/// Parse all visible text from a single slide's XML, and whether all of it is a date, footer or
+/// slide number.
 ///
 /// Each `<a:p>` becomes a `ParagraphContent`.  `<a:br>` (Shift+Enter in PPT)
 /// is honoured as an explicit visual line break within the paragraph — these
@@ -180,7 +192,7 @@ fn push_line(lines: &mut Vec<String>, current: &mut String) {
 /// The paragraph font size is taken from the first run/default-run properties
 /// element (`<a:rPr>`, `<a:defRPr>`, `<a:endParaRPr>`) that carries an `sz`
 /// attribute.
-fn parse_slide_xml(xml: &[u8]) -> Vec<ParagraphContent> {
+fn parse_slide_xml(xml: &[u8]) -> (Vec<ParagraphContent>, bool) {
     use quick_xml::Reader;
     use quick_xml::events::Event;
 
@@ -194,11 +206,17 @@ fn parse_slide_xml(xml: &[u8]) -> Vec<ParagraphContent> {
     let mut font_size_pt: f32 = 0.0;
     let mut in_text_run = false;
     let mut ignore_shape = false;
+    let mut footer_shape = false;
+    let mut footer_only = true;
 
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => match e.name().into_inner() {
-                b"p:sp" => ignore_shape = false,
+                b"p:sp" => {
+                    ignore_shape = false;
+                    footer_shape = false;
+                }
+                b"p:ph" => footer_shape = is_footer_placeholder(e),
                 b"p:cNvPr" => ignore_shape = is_decorative_shape(e),
                 b"a:p" => {
                     if !ignore_shape {
@@ -228,6 +246,7 @@ fn parse_slide_xml(xml: &[u8]) -> Vec<ParagraphContent> {
                 _ => {}
             },
             Ok(Event::Empty(ref e)) => match e.name().into_inner() {
+                b"p:ph" => footer_shape = is_footer_placeholder(e),
                 b"p:cNvPr" => ignore_shape = is_decorative_shape(e),
                 b"a:pPr" => {
                     for attr in e.attributes().flatten() {
@@ -260,6 +279,7 @@ fn parse_slide_xml(xml: &[u8]) -> Vec<ParagraphContent> {
                 b"a:p" if !ignore_shape => {
                     push_line(&mut para_lines, &mut current_line);
                     if !para_lines.is_empty() {
+                        footer_only &= footer_shape;
                         paragraphs.push(ParagraphContent {
                             lines: std::mem::take(&mut para_lines),
                             align: current_align.to_string(),
@@ -267,7 +287,10 @@ fn parse_slide_xml(xml: &[u8]) -> Vec<ParagraphContent> {
                         });
                     }
                 }
-                b"p:sp" => ignore_shape = false,
+                b"p:sp" => {
+                    ignore_shape = false;
+                    footer_shape = false;
+                }
                 _ => {}
             },
             Ok(Event::Eof) => break,
@@ -277,7 +300,7 @@ fn parse_slide_xml(xml: &[u8]) -> Vec<ParagraphContent> {
         buf.clear();
     }
 
-    paragraphs
+    (paragraphs, footer_only)
 }
 
 /// Parse `ppt/presentation.xml` for the `<p:sldSz>` element and return its
@@ -332,7 +355,7 @@ pub fn parse_pptx(file_path: &str) -> Result<ParsedPresentation, String> {
         zip::ZipArchive::new(file).map_err(|e| format!("Not a valid .pptx file: {e}"))?;
 
     let slide_names = presenter_svg::slide_entry_names(&mut archive)
-        .map_err(|e| format!("Cannot read the slide order: {e}"))?;
+        .map_err(|e| format!("Cannot list the slides: {e}"))?;
 
     if slide_names.is_empty() {
         return Err(
@@ -352,9 +375,11 @@ pub fn parse_pptx(file_path: &str) -> Result<ParsedPresentation, String> {
             .read_to_end(&mut xml_bytes)
             .map_err(|e| format!("Cannot read slide content: {e}"))?;
 
+        let (paragraphs, footer_only) = parse_slide_xml(&xml_bytes);
         slides.push(SlideContent {
             index: idx as u32 + 1,
-            paragraphs: parse_slide_xml(&xml_bytes),
+            paragraphs,
+            footer_only,
         });
     }
 
@@ -469,6 +494,24 @@ fn check_message_size(state: &PresenterState) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// The number of the slide `start` names in a deck: 1 is the first, -1 the last one with text,
+/// since most song decks close with a blank slide. Out of range stops at the nearest end.
+// ponytail: goes by text, so a picture-only slide at the end counts as blank.
+pub fn start_slide_number(slides: &[SlideContent], start: i32) -> u32 {
+    let total = slides.len() as i64;
+    let start = i64::from(start);
+    let number = if start < 0 {
+        let last = slides
+            .iter()
+            .rposition(|slide| !slide.paragraphs.is_empty() && !slide.footer_only)
+            .map_or(total, |index| index as i64 + 1);
+        last + start + 1
+    } else {
+        start
+    };
+    number.min(total).max(1) as u32
 }
 
 // ── Live presenter state ──────────────────────────────────────────────────────
@@ -650,6 +693,7 @@ impl PresenterState {
             vec![SlideContent {
                 index: 1,
                 paragraphs: vec![heading(0)],
+                footer_only: false,
             }]
         } else {
             bullets
@@ -665,6 +709,7 @@ impl PresenterState {
                             font_size_pt: BIBLE_MAIN_FONT_SIZE_PT,
                         },
                     ],
+                    footer_only: false,
                 })
                 .collect()
         };
@@ -712,6 +757,7 @@ impl PresenterState {
             slides: vec![SlideContent {
                 index: 1,
                 paragraphs,
+                footer_only: false,
             }],
             svg_slides: Vec::new(),
             muted: false,
@@ -984,6 +1030,7 @@ fn with_bookends(
             align: "center".to_string(),
             font_size_pt: SONG_TITLE_FONT_SIZE_PT,
         }],
+        footer_only: false,
     }];
     slides.extend(
         pages
@@ -992,11 +1039,13 @@ fn with_bookends(
             .map(|(index, paragraphs)| SlideContent {
                 index: index as u32 + 2,
                 paragraphs,
+                footer_only: false,
             }),
     );
     slides.push(SlideContent {
         index: slides.len() as u32 + 1,
         paragraphs: Vec::new(),
+        footer_only: false,
     });
     slides
 }
@@ -1030,6 +1079,46 @@ mod tests {
             verse,
             text: text.to_string(),
         }
+    }
+
+    #[test]
+    fn a_deck_starts_at_the_slide_a_step_names() {
+        let page = vec![ParagraphContent {
+            lines: vec!["verse".to_string()],
+            align: "center".to_string(),
+            font_size_pt: SONG_FONT_SIZE_PT,
+        }];
+        // Title, two verses and the blank closing slide.
+        let slides = with_bookends("Song", [page.clone(), page]);
+        assert_eq!(slides.len(), 4);
+        for (start, number) in [(1, 1), (2, 2), (4, 4), (9, 4), (-1, 3), (-2, 2), (-9, 1)] {
+            assert_eq!(start_slide_number(&slides, start), number, "start {start}");
+        }
+        assert_eq!(start_slide_number(&slides[3..], -1), 1, "only blank slides");
+    }
+
+    #[test]
+    fn a_slide_with_only_a_page_number_is_not_the_last_verse() {
+        let shape = |ph: &str, text: &str| {
+            format!(
+                r#"<p:sp><p:nvSpPr><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>"#
+            )
+        };
+        let number = shape(r#"<p:ph type="sldNum" idx="12"/>"#, "2");
+        let slides: Vec<SlideContent> = [shape("", "verse") + &number, number]
+            .iter()
+            .map(|shapes| {
+                let (paragraphs, footer_only) =
+                    parse_slide_xml(format!("<p:sld>{shapes}</p:sld>").as_bytes());
+                SlideContent {
+                    index: 1,
+                    paragraphs,
+                    footer_only,
+                }
+            })
+            .collect();
+        assert_eq!(slides[1].paragraphs[0].lines, ["2"], "the text is kept");
+        assert_eq!(start_slide_number(&slides, -1), 1);
     }
 
     #[test]
@@ -1445,7 +1534,7 @@ mod tests {
         let xml = classic_slide_xml(&slides[1], 12_192_000, 6_858_000);
         assert!(xml.contains(r#"wrap="square""#));
         assert_eq!(
-            parse_slide_xml(xml.as_bytes())[0].lines,
+            parse_slide_xml(xml.as_bytes()).0[0].lines,
             long,
             "wrapping must not split the entered line"
         );

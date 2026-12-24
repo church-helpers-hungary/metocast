@@ -677,7 +677,7 @@ pub async fn keynote_goto(
     State(state): State<AppState>,
     Json(body): Json<GotoBody>,
 ) -> impl IntoResponse {
-    match state.keynote_connector.goto(body.slide).await {
+    match state.keynote_connector.goto(body.slide.into()).await {
         Ok(()) => (StatusCode::OK, Json(json!({ "success": true }))),
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,

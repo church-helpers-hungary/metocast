@@ -79,14 +79,33 @@
       : -1,
   );
 
+  /** Where a song's deck opens: its first slide, the last one with text (-1), or a given slide. */
+  type Start = 'first' | 'last' | 'number';
+  const startOf = (item: OrderItem): Start =>
+    item.startSlide == null ? 'first' : item.startSlide === -1 ? 'last' : 'number';
+  const startValues = { first: null, last: -1, number: 2 };
+  const startOptions = $derived([
+    { value: 'first' as const, label: $_('order.startsFirst') },
+    { value: 'last' as const, label: $_('order.startsLast') },
+    { value: 'number' as const, label: $_('order.startsNumber') },
+  ]);
+
+  function startDetail(item: OrderItem): string {
+    const start = startOf(item);
+    if (start === 'first') return '';
+    return start === 'last'
+      ? $_('order.fromLast')
+      : $_('order.fromSlide', { values: { n: item.startSlide } });
+  }
+
   function detail(item: OrderItem): string {
-    if (item.kind === 'song')
-      return (
-        (item.deckPath ?? '')
-          .split(/[/\\]/)
-          .pop()
-          ?.replace(/\.pptx?$/i, '') ?? ''
-      );
+    if (item.kind === 'song') {
+      const deck = (item.deckPath ?? '')
+        .split(/[/\\]/)
+        .pop()
+        ?.replace(/\.pptx?$/i, '');
+      return [deck, startDetail(item)].filter(Boolean).join(' · ');
+    }
     if (item.kind === 'bible' && !item.bibleType)
       return item.reference ?? $_('order.readingNotSet');
     if (item.kind === 'bible')
@@ -325,6 +344,26 @@
                       value={step.item.kind}
                       onchange={(kind) => (step.item.kind = kind)}
                     />
+                  {/if}
+                  {#if step.item.kind === 'song'}
+                    <Segmented
+                      compact
+                      label={$_('order.startsAt')}
+                      options={startOptions}
+                      value={startOf(step.item)}
+                      onchange={(start) => (step.item.startSlide = startValues[start])}
+                    />
+                    {#if startOf(step.item) === 'number'}
+                      <input
+                        class="notes"
+                        type="number"
+                        value={step.item.startSlide}
+                        onchange={(event) =>
+                          (step.item.startSlide =
+                            Math.trunc(event.currentTarget.valueAsNumber) || null)}
+                        aria-label={$_('order.stepStartSlide', { values: { n: index + 1 } })}
+                      />
+                    {/if}
                   {/if}
                   {#if step.item.kind === 'bible' && !step.item.bibleType}
                     <input

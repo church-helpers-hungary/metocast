@@ -399,53 +399,57 @@ fn mime_for_zip_path(path: &str) -> Option<&'static str> {
     }
 }
 
-/// Slide parts in the order the deck plays them. Part numbers say nothing about that order: a
-/// deck whose slides were moved or generated can store its last slide as `slide1.xml`.
+/// The deck's slides in presentation order, or by file number when the deck lists none.
 pub(super) fn slide_entry_names(
     archive: &mut ZipArchive<fs::File>,
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     if let Some(presentation) = read_zip_entry_optional(archive, "ppt/presentation.xml")?
         && let Some(rels) = read_zip_entry_optional(archive, "ppt/_rels/presentation.xml.rels")?
     {
-        let mut names = parse_slide_order(&presentation, &parse_relationships(&rels)?)?;
-        names.retain(|name| archive.index_for_name(name).is_some());
+        let rels = parse_relationships(&rels)?;
+        let names: Vec<String> = parse_slide_ids(&presentation)?
+            .iter()
+            .filter_map(|id| rels.get(id))
+            .map(|target| resolve_zip_path("ppt", target))
+            .filter(|name| archive.index_for_name(name).is_some())
+            .collect();
         if !names.is_empty() {
             return Ok(names);
         }
     }
-
-    // No usable slide list: the part numbers are the only order left.
-    let mut names: Vec<String> = archive
-        .file_names()
-        .filter(|name| name.starts_with("ppt/slides/") && slide_number(name).is_some())
-        .map(str::to_string)
-        .collect();
-    names.sort_by_key(|name| slide_number(name));
+    let mut names = Vec::new();
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i)?;
+        let name = entry.name();
+        if name.starts_with("ppt/slides/")
+            && name.ends_with(".xml")
+            && !name.contains("_rels")
+            && slide_number(name).is_some()
+        {
+            names.push(name.to_string());
+        }
+    }
+    names.sort_by_key(|name| slide_number(name).unwrap_or(0));
     Ok(names)
 }
 
-/// The slide parts `sldIdLst` names, in its order.
-fn parse_slide_order(
-    xml: &[u8],
-    rels: &HashMap<String, String>,
-) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+/// The relationship ids in `p:sldIdLst`, in order.
+fn parse_slide_ids(xml: &[u8]) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
-    let mut names = Vec::new();
+    let mut ids = Vec::new();
     loop {
         match reader.read_event_into(&mut buf)? {
             Event::Start(e) | Event::Empty(e) if local_name(e.name().into_inner()) == b"sldId" => {
-                // `id` is the slide's own number; the prefixed `r:id` is the relationship.
-                let target = e
-                    .attributes()
-                    .flatten()
-                    .filter(|attr| attr.key.into_inner().ends_with(b":id"))
-                    .find_map(|attr| rels.get(String::from_utf8_lossy(&attr.value).as_ref()));
-                if let Some(target) = target {
-                    names.push(resolve_zip_path("ppt", target));
-                }
+                // `id` and `r:id` share a local name, so match the prefixed one.
+                ids.extend(
+                    e.attributes()
+                        .flatten()
+                        .filter(|attr| attr.key.into_inner().ends_with(b":id"))
+                        .map(|attr| String::from_utf8_lossy(attr.value.as_ref()).to_string()),
+                );
             }
-            Event::Eof => return Ok(names),
+            Event::Eof => return Ok(ids),
             _ => {}
         }
         buf.clear();
@@ -1757,6 +1761,37 @@ mod tests {
             shrink_media("ppt/media/b.png", "image/png", garbage.clone(), 1280, 720),
             ("image/png", garbage)
         );
+    }
+
+    #[test]
+    fn slides_come_in_presentation_order_not_file_order() {
+        use std::io::Write as _;
+
+        let path =
+            std::env::temp_dir().join(format!("metocast-slide-order-{}.pptx", std::process::id()));
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, xml) in [
+            (
+                "ppt/presentation.xml",
+                r#"<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId9"/><p:sldId id="257" r:id="rId1"/></p:sldIdLst></p:presentation>"#,
+            ),
+            (
+                "ppt/_rels/presentation.xml.rels",
+                r#"<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/><Relationship Id="rId9" Target="/ppt/slides/slide2.xml"/></Relationships>"#,
+            ),
+            ("ppt/slides/slide1.xml", "<p:sld/>"),
+            ("ppt/slides/slide2.xml", "<p:sld/>"),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(xml.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+
+        let mut archive = ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
+        let names = slide_entry_names(&mut archive).unwrap();
+        metocast_core::best_effort::remove_file_if_present(&path);
+        assert_eq!(names, ["ppt/slides/slide2.xml", "ppt/slides/slide1.xml"]);
     }
 
     /// The deck that motivated shrinking: one big photo shown on four slides.

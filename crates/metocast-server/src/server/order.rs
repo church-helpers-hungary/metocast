@@ -10,6 +10,7 @@ use axum::{
 };
 use metocast_core::best_effort::LogGone;
 use metocast_core::events::{EventOrder, OrderItem, OrderItemKind, OrderPosition, SlideFolder};
+use serde::{Deserialize, Deserializer};
 use serde_json::json;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
@@ -28,7 +29,7 @@ pub async fn fetch(
     event_id: Uuid,
 ) -> sqlx::Result<Vec<OrderItem>> {
     let rows = sqlx::query(
-        "SELECT id, kind, title, deck_path, bible_type, reference, translation, notes FROM event_order_items \
+        "SELECT id, kind, title, deck_path, bible_type, reference, translation, notes, start_slide FROM event_order_items \
          WHERE event_id = $1 ORDER BY position",
     )
     .bind(event_id)
@@ -46,6 +47,7 @@ pub async fn fetch(
                 reference: row.try_get("reference")?,
                 translation: row.try_get("translation")?,
                 notes: row.try_get("notes")?,
+                start_slide: row.try_get("start_slide")?,
             })
         })
         .collect()
@@ -62,6 +64,11 @@ fn invalid(items: &[OrderItem]) -> Option<String> {
         let step = index + 1;
         if item.title.chars().count() > 200 || item.notes.chars().count() > MAX_TEXT {
             return Some(format!("Step {step} has too much text"));
+        }
+        if item.start_slide == Some(0) {
+            return Some(format!(
+                "Step {step} can't start at slide 0: use 1 for the first slide or -1 for the last"
+            ));
         }
         match item.kind {
             // A song may have no deck yet, or need none (a closing verse sung from memory),
@@ -208,13 +215,55 @@ pub async fn get_order(State(state): State<AppState>, Path(id): Path<Uuid>) -> i
     }
 }
 
+/// The body of `PUT /order`, which tells a `startSlide` left out from an explicit null.
+#[derive(Deserialize)]
+pub struct OrderEdit {
+    items: Vec<ItemEdit>,
+}
+
+#[derive(Deserialize)]
+struct ItemEdit {
+    /// `None` when the client left it out: an app from before start slides doesn't know it.
+    #[serde(default, rename = "startSlide", deserialize_with = "present")]
+    start_slide: Option<Option<i32>>,
+    #[serde(flatten)]
+    item: OrderItem,
+}
+
+fn present<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Option<i32>>, D::Error> {
+    Option::deserialize(value).map(Some)
+}
+
+impl OrderEdit {
+    /// The steps to store: one that leaves `startSlide` out keeps what is stored for its id.
+    fn into_items(self, stored: &[OrderItem]) -> Vec<OrderItem> {
+        self.items
+            .into_iter()
+            .map(|ItemEdit { start_slide, item }| OrderItem {
+                start_slide: start_slide.unwrap_or_else(|| {
+                    let kept = stored.iter().find(|s| s.id.is_some() && s.id == item.id);
+                    kept.and_then(|s| s.start_slide)
+                }),
+                ..item
+            })
+            .collect()
+    }
+}
+
 /// Replaces the whole list. Steps that keep their `id` keep being the live step.
 pub async fn put_order(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(body): Json<EventOrder>,
+    Json(body): Json<OrderEdit>,
 ) -> impl IntoResponse {
-    if let Some(error) = invalid(&body.items) {
+    let items = match fetch(&state.pool, id).await {
+        Ok(stored) => body.into_items(&stored),
+        Err(e) => {
+            tracing::error!("put_order: {e}");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    if let Some(error) = invalid(&items) {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response();
     }
     match event_exists(&state.pool, id).await {
@@ -225,7 +274,7 @@ pub async fn put_order(
         }
         Ok(true) => {}
     }
-    let looked_up = match look_up_readings(&state, id, &body.items).await {
+    let looked_up = match look_up_readings(&state, id, &items).await {
         Ok(found) => found,
         Err(error) => {
             return (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response();
@@ -233,7 +282,7 @@ pub async fn put_order(
     };
     let replaced = async {
         let mut tx = state.pool.begin().await?;
-        write(&mut tx, id, &body.items).await?;
+        write(&mut tx, id, &items).await?;
         for (position, verses) in &looked_up {
             sqlx::query(
                 "UPDATE event_order_items SET verses = $1 WHERE event_id = $2 AND position = $3",
@@ -296,6 +345,7 @@ fn template() -> Vec<OrderItem> {
         reference: None,
         translation: None,
         notes: String::new(),
+        start_slide: None,
     };
     use OrderItemKind::{Announcements, Bible, Block, Song, Text};
     vec![
@@ -309,7 +359,11 @@ fn template() -> Vec<OrderItem> {
         step(Song, "Song 4", None),
         step(Announcements, "Hirdetések", None),
         step(Block, "Áldás", None),
-        step(Song, "Song 4 last part", None),
+        // The verse sung after the blessing: whatever deck it gets opens at its last verse.
+        OrderItem {
+            start_slide: Some(-1),
+            ..step(Song, "Song 4 last part", None)
+        },
     ]
 }
 
@@ -361,6 +415,7 @@ fn with_readings(mut items: Vec<OrderItem>, types: &[String]) -> Option<Vec<Orde
                 reference: None,
                 translation: None,
                 notes: String::new(),
+                start_slide: None,
             },
         );
         changed = true;
@@ -411,8 +466,8 @@ async fn write(
             .map(|(_, _, verses)| verses.clone());
         sqlx::query(
             "INSERT INTO event_order_items \
-             (id, event_id, position, kind, title, deck_path, bible_type, notes, reference, translation, verses) \
-             VALUES (COALESCE($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+             (id, event_id, position, kind, title, deck_path, bible_type, notes, reference, translation, verses, start_slide) \
+             VALUES (COALESCE($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(item.id)
         .bind(event_id)
@@ -425,6 +480,7 @@ async fn write(
         .bind(own.map(|(r, _)| r))
         .bind(own.map(|(_, t)| t))
         .bind(kept)
+        .bind(item.start_slide.filter(|_| item.kind == OrderItemKind::Song))
         .execute(&mut **tx)
         .await?;
     }
@@ -468,7 +524,7 @@ pub async fn go(
         // A song with no deck leaves the screen as it is, like a block.
         OrderItemKind::Song => {
             if let Some(path) = item.deck_path.clone().filter(|p| !p.trim().is_empty()) {
-                websocket::open_presentation(state, path, None, client_tx).await;
+                websocket::open_presentation(state, path, None, item.start_slide, client_tx).await;
             }
         }
         OrderItemKind::Bible => match own_reading(item) {
@@ -661,6 +717,7 @@ mod tests {
             reference: None,
             translation: None,
             notes: String::new(),
+            start_slide: None,
         }
     }
 
@@ -682,6 +739,35 @@ mod tests {
         let mut untitled = item(OrderItemKind::Block);
         untitled.title = " ".to_string();
         assert!(invalid(&[untitled]).is_some());
+        let mut song = item(OrderItemKind::Song);
+        song.start_slide = Some(-1);
+        assert!(invalid(std::slice::from_ref(&song)).is_none());
+        song.start_slide = Some(0);
+        assert!(invalid(&[song]).is_some());
+    }
+
+    #[test]
+    fn a_start_slide_left_out_is_kept_and_null_clears_it() {
+        let id = Uuid::new_v4();
+        let stored = [OrderItem {
+            id: Some(id),
+            start_slide: Some(-1),
+            ..item(OrderItemKind::Song)
+        }];
+        let start = |step: serde_json::Value| {
+            let edit: OrderEdit = serde_json::from_value(json!({ "items": [step] })).unwrap();
+            edit.into_items(&stored)[0].start_slide
+        };
+        assert_eq!(start(json!({ "id": id, "kind": "song" })), Some(-1));
+        assert_eq!(
+            start(json!({ "id": id, "kind": "song", "startSlide": null })),
+            None
+        );
+        assert_eq!(
+            start(json!({ "id": id, "kind": "song", "startSlide": 3 })),
+            Some(3)
+        );
+        assert_eq!(start(json!({ "kind": "song" })), None, "a new step");
     }
 
     fn readings(items: &[OrderItem]) -> Vec<(usize, &str)> {

@@ -697,25 +697,61 @@ async fn make_presentation_status(state: &AppState) -> String {
     .to_string()
 }
 
-/// Opens a deck in the web presenter or Keynote, whichever the stored setting picks.
+/// Opens a deck in the web presenter or Keynote, whichever the stored setting picks, at
+/// `start_slide` (see `presenter::start_slide_number`) or else its first slide.
 pub(crate) async fn open_presentation(
     state: &AppState,
     file_path: String,
     render_mode: Option<presenter::PresenterRenderMode>,
+    start_slide: Option<i32>,
     client_tx: &ClientTx,
 ) {
     if state.use_web_presenter.load(Ordering::Relaxed) {
         let mode = render_mode.unwrap_or(presenter::PresenterRenderMode::Svg);
-        load_presenter_deck(state, file_path, mode, client_tx).await;
+        load_presenter_deck(state, file_path, mode, start_slide, client_tx).await;
     } else {
         #[cfg(target_os = "macos")]
         {
-            if let Err(error) = state.keynote_connector.open_file(&file_path).await {
+            if let Err(error) = open_in_keynote(state, file_path, start_slide, client_tx).await {
                 tracing::warn!(%error, "Keynote could not open the file");
             }
         }
     }
     broadcast_presentation_status(&state.ws_clients, state).await;
+}
+
+/// Opens a deck in Keynote and moves to `start_slide`. The deck is read here to find the last
+/// slide with text; one only Keynote can read (`.key`) counts from its very last slide. A failed
+/// move is reported to the client that asked, since the deck is open but on the wrong slide.
+#[cfg(target_os = "macos")]
+async fn open_in_keynote(
+    state: &AppState,
+    file_path: String,
+    start_slide: Option<i32>,
+    client_tx: &ClientTx,
+) -> Result<(), String> {
+    state.keynote_connector.open_file(&file_path).await?;
+    let Some(start) = start_slide else {
+        return Ok(());
+    };
+    let parsed = tokio::task::spawn_blocking(move || presenter::parse_pptx(&file_path))
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()));
+    let slide = match parsed {
+        Ok(deck) => presenter::start_slide_number(&deck.slides, start).into(),
+        Err(error) => {
+            tracing::debug!(%error, "Counting the start slide in Keynote instead");
+            start.into()
+        }
+    };
+    if let Err(error) = state.keynote_connector.goto(slide).await {
+        tracing::warn!(%error, slide, "Keynote opened the deck but could not go to its start slide");
+        ws_error(
+            client_tx,
+            &format!("The deck is open, but Keynote could not go to slide {slide}: {error}"),
+        );
+    }
+    Ok(())
 }
 
 /// Parses a deck for the web presenter and shows it on every client. A deck that cannot be
@@ -725,12 +761,16 @@ async fn load_presenter_deck(
     state: &AppState,
     file_path: String,
     mode: presenter::PresenterRenderMode,
+    start_slide: Option<i32>,
     client_tx: &ClientTx,
 ) {
     let path = file_path.clone();
     let result = tokio::task::spawn_blocking(move || presenter::load_pptx(&path, mode)).await;
     let error = match result {
-        Ok(Ok(new_state)) => {
+        Ok(Ok(mut new_state)) => {
+            if let Some(start) = start_slide {
+                new_state.go_to(presenter::start_slide_number(&new_state.slides, start));
+            }
             *state.presenter_state.write().await = new_state;
             broadcast_presenter_state(&state.ws_clients, &*state.presenter_state.read().await)
                 .await;
@@ -1235,7 +1275,7 @@ async fn handle_ws_command(
         }
         #[cfg(target_os = "macos")]
         WsCommand::KeynoteGoto { slide } => {
-            report_failure(client_tx, state.keynote_connector.goto(slide).await);
+            report_failure(client_tx, state.keynote_connector.goto(slide.into()).await);
         }
         #[cfg(target_os = "macos")]
         WsCommand::KeynoteStart => {
@@ -1374,7 +1414,7 @@ async fn handle_ws_command(
             render_mode,
         } => {
             let mode = render_mode.unwrap_or(presenter::PresenterRenderMode::Text);
-            load_presenter_deck(state, file_path, mode, client_tx).await;
+            load_presenter_deck(state, file_path, mode, None, client_tx).await;
             broadcast_presentation_status(&state.ws_clients, state).await;
         }
         WsCommand::PresenterLoadBibleReference {
@@ -1652,7 +1692,7 @@ async fn handle_ws_command(
         WsCommand::PresentationOpen {
             file_path,
             render_mode,
-        } => open_presentation(state, file_path, render_mode, client_tx).await,
+        } => open_presentation(state, file_path, render_mode, None, client_tx).await,
         WsCommand::OrderGo { event_id, item_id } => {
             reply(
                 client_tx,
@@ -1793,7 +1833,7 @@ async fn handle_ws_command(
             } else {
                 #[cfg(target_os = "macos")]
                 {
-                    report_failure(client_tx, state.keynote_connector.goto(slide).await);
+                    report_failure(client_tx, state.keynote_connector.goto(slide.into()).await);
                 }
             }
             broadcast_presentation_status(&state.ws_clients, state).await;
