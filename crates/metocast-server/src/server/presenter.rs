@@ -354,7 +354,7 @@ pub fn parse_pptx(file_path: &str) -> Result<ParsedPresentation, String> {
     let mut archive =
         zip::ZipArchive::new(file).map_err(|e| format!("Not a valid .pptx file: {e}"))?;
 
-    let slide_names = presenter_svg::slide_entry_names(&mut archive)
+    let slide_names = presenter_svg::slide_entry_names(&mut archive, Path::new(file_path))
         .map_err(|e| format!("Cannot list the slides: {e}"))?;
 
     if slide_names.is_empty() {

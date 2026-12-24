@@ -235,7 +235,7 @@ pub fn convert_pptx_to_inline_svg(
         .unwrap_or((DEFAULT_WIDTH_EMU, DEFAULT_HEIGHT_EMU));
     let (width_px, height_px) = svg_pixel_size(width, height);
     let media_data_uris = read_media_data_uris(&mut archive, width_px, height_px)?;
-    let slide_names = slide_entry_names(&mut archive)?;
+    let slide_names = slide_entry_names(&mut archive, input)?;
 
     let flatten_options = flatten_options();
 
@@ -399,22 +399,16 @@ fn mime_for_zip_path(path: &str) -> Option<&'static str> {
     }
 }
 
-/// The deck's slides in presentation order, or by file number when the deck lists none.
+/// The deck's slides in presentation order, or by file number when the deck has no usable list.
 pub(super) fn slide_entry_names(
     archive: &mut ZipArchive<fs::File>,
+    deck: &Path,
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    if let Some(presentation) = read_zip_entry_optional(archive, "ppt/presentation.xml")?
-        && let Some(rels) = read_zip_entry_optional(archive, "ppt/_rels/presentation.xml.rels")?
-    {
-        let rels = parse_relationships(&rels)?;
-        let names: Vec<String> = parse_slide_ids(&presentation)?
-            .iter()
-            .filter_map(|id| rels.get(id))
-            .map(|target| resolve_zip_path("ppt", target))
-            .filter(|name| archive.index_for_name(name).is_some())
-            .collect();
-        if !names.is_empty() {
-            return Ok(names);
+    match listed_slide_names(archive, deck) {
+        Ok(names) if !names.is_empty() => return Ok(names),
+        Ok(_) => {}
+        Err(error) => {
+            tracing::warn!(deck = %deck.display(), %error, "cannot read the deck's slide list, ordering its slides by file number");
         }
     }
     let mut names = Vec::new();
@@ -430,6 +424,37 @@ pub(super) fn slide_entry_names(
         }
     }
     names.sort_by_key(|name| slide_number(name).unwrap_or(0));
+    Ok(names)
+}
+
+/// The slides `ppt/presentation.xml` lists, in its order; empty when it lists none.
+fn listed_slide_names(
+    archive: &mut ZipArchive<fs::File>,
+    deck: &Path,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let Some(presentation) = read_zip_entry_optional(archive, "ppt/presentation.xml")? else {
+        return Ok(Vec::new());
+    };
+    let Some(rels) = read_zip_entry_optional(archive, "ppt/_rels/presentation.xml.rels")? else {
+        return Ok(Vec::new());
+    };
+    let rels = parse_relationships(&rels)?;
+    let mut names = Vec::new();
+    for id in parse_slide_ids(&presentation)? {
+        let target = rels.get(&id).map(|target| resolve_zip_path("ppt", target));
+        // Part names ignore case (OPC), zip entry names do not.
+        let entry = target.as_ref().and_then(|target| {
+            archive
+                .file_names()
+                .find(|name| name.eq_ignore_ascii_case(target))
+        });
+        match entry {
+            Some(name) => names.push(name.to_string()),
+            None => {
+                tracing::warn!(deck = %deck.display(), %id, ?target, "the deck lists a slide it does not contain, leaving it out");
+            }
+        }
+    }
     Ok(names)
 }
 
@@ -1795,7 +1820,7 @@ mod tests {
         zip.finish().unwrap();
 
         let mut archive = ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
-        let names = slide_entry_names(&mut archive).unwrap();
+        let names = slide_entry_names(&mut archive, &path).unwrap();
         metocast_core::best_effort::remove_file_if_present(&path);
         assert_eq!(names, ["ppt/slides/slide2.xml", "ppt/slides/slide1.xml"]);
     }
@@ -1892,7 +1917,7 @@ mod tests {
         zip.finish().unwrap();
 
         let mut archive = ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
-        let names = slide_entry_names(&mut archive).unwrap();
+        let names = slide_entry_names(&mut archive, &path).unwrap();
         let text_deck = crate::server::presenter::parse_pptx(path.to_str().unwrap()).unwrap();
         metocast_core::best_effort::remove_dir_all_if_present(&dir);
 
@@ -1910,5 +1935,48 @@ mod tests {
             .map(|slide| slide.paragraphs[0].lines[0].as_str())
             .collect();
         assert_eq!(texts, ["first", "second", "last"]);
+    }
+
+    #[test]
+    fn a_damaged_slide_list_still_opens_the_deck() {
+        use std::io::Write as _;
+
+        let list = r#"<p:presentation><p:sldIdLst><p:sldId id="1" r:id="b"/><p:sldId id="2" r:id="gone"/><p:sldId id="3" r:id="c"/><p:sldId id="4" r:id="a"/></p:sldIdLst></p:presentation>"#;
+        let rels = r#"<Relationships><Relationship Id="a" Target="slides/slide1.xml"/><Relationship Id="b" Target="slides/Slide2.xml"/><Relationship Id="c" Target="slides/slide9.xml"/></Relationships>"#;
+        let broken = "<p:presentation><p:sldIdLst></p:presentation>";
+        let by_number = ["ppt/slides/slide1.xml", "ppt/slides/slide2.xml"];
+        let listed = ["ppt/slides/slide2.xml", "ppt/slides/slide1.xml"];
+        let path =
+            std::env::temp_dir().join(format!("metocast-damaged-list-{}.pptx", std::process::id()));
+        for (case, presentation, rels, expected) in [
+            ("missing slides, other letter case", list, rels, listed),
+            ("broken list", broken, rels, by_number),
+            (
+                "broken relationships",
+                list,
+                "<Relationships></p>",
+                by_number,
+            ),
+        ] {
+            let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+            for (name, xml) in [
+                ("ppt/presentation.xml", presentation),
+                ("ppt/_rels/presentation.xml.rels", rels),
+                ("ppt/slides/slide1.xml", "<p:sld/>"),
+                ("ppt/slides/slide2.xml", "<p:sld/>"),
+            ] {
+                zip.start_file(name, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                zip.write_all(xml.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap();
+
+            let mut archive = ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
+            let names = slide_entry_names(&mut archive, &path).unwrap();
+            let svg_slides = convert_pptx_to_inline_svg(&path).unwrap().slides.len();
+            metocast_core::best_effort::remove_file_if_present(&path);
+            assert_eq!(names, expected, "{case}");
+            assert_eq!(svg_slides, 2, "{case}");
+        }
     }
 }
