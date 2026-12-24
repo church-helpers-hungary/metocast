@@ -372,6 +372,7 @@ private struct StepFields: View {
     /// What looking the reference up found: nil before the first try.
     @State private var lookup: Result<Int, Error>?
     @State private var isLookingUp = false
+    @State private var slideNumber = ""
 
     private enum Field { case title, notes }
 
@@ -398,8 +399,13 @@ private struct StepFields: View {
                 }
                 .pickerStyle(.segmented)
                 if SongStart(item.startSlide) == .number {
-                    // An empty or zero number goes back to the first slide.
-                    TextField("Slide Number", value: Binding(get: { item.startSlide }, set: { item.startSlide = $0 == 0 ? nil : $0 }), format: .number)
+                    // Text, not a number format: that writes back only on Return, after Done has saved.
+                    // Half-typed text ("", "-", "0") leaves the last whole number in place.
+                    TextField("Slide Number", text: $slideNumber)
+                        .onAppear { slideNumber = item.startSlide.map { String($0) } ?? "" }
+                        .onChange(of: slideNumber) {
+                            if let slide = Int32(slideNumber.trimmingCharacters(in: .whitespaces)), slide != 0 { item.startSlide = slide }
+                        }
                 }
             }
             // A reading of its own; the event's Lekció and Textus are set on the event instead.

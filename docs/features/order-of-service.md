@@ -84,7 +84,8 @@ Edit the song step (double-tap it, or its pencil) and pick **Starts at**:
   counts back from the last slide with text, so -2 is the one before it.
 
 Over REST and MCP it is the step's `startSlide`: absent or `null` for the first slide, `-1` for the
-last, or a number; `0` is refused. An agent sets it with `events_order_set`: read the list with
+last, or a number; `0` is refused. When the list is saved, a step sent with its `id` but without
+`startSlide` keeps the stored one, and `null` clears it. An agent sets it with `events_order_set`: read the list with
 `events_order_get`, set `startSlide` on the song and send the whole list back.
 
 "Last" goes by text. In a deck whose slides are only pictures, and in a `.key` file (counted from

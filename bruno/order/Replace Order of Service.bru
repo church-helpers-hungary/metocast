@@ -44,7 +44,8 @@ docs {
   edit (add, rename, reorder, delete).
 
   A song's `startSlide` is the slide its deck opens at: 1 is the first (the default), -1 the last
-  one with text, -2 the one before it. 0 is refused.
+  one with text, -2 the one before it. 0 is refused. A step sent with its `id` but
+  without `startSlide` keeps the stored one; null clears it.
 }
 
 tests {

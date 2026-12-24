@@ -10,6 +10,7 @@ use axum::{
 };
 use metocast_core::best_effort::LogGone;
 use metocast_core::events::{EventOrder, OrderItem, OrderItemKind, OrderPosition, SlideFolder};
+use serde::{Deserialize, Deserializer};
 use serde_json::json;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
@@ -214,13 +215,55 @@ pub async fn get_order(State(state): State<AppState>, Path(id): Path<Uuid>) -> i
     }
 }
 
+/// The body of `PUT /order`, which tells a `startSlide` left out from an explicit null.
+#[derive(Deserialize)]
+pub struct OrderEdit {
+    items: Vec<ItemEdit>,
+}
+
+#[derive(Deserialize)]
+struct ItemEdit {
+    /// `None` when the client left it out: an app from before start slides doesn't know it.
+    #[serde(default, rename = "startSlide", deserialize_with = "present")]
+    start_slide: Option<Option<i32>>,
+    #[serde(flatten)]
+    item: OrderItem,
+}
+
+fn present<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Option<i32>>, D::Error> {
+    Option::deserialize(value).map(Some)
+}
+
+impl OrderEdit {
+    /// The steps to store: one that leaves `startSlide` out keeps what is stored for its id.
+    fn into_items(self, stored: &[OrderItem]) -> Vec<OrderItem> {
+        self.items
+            .into_iter()
+            .map(|ItemEdit { start_slide, item }| OrderItem {
+                start_slide: start_slide.unwrap_or_else(|| {
+                    let kept = stored.iter().find(|s| s.id.is_some() && s.id == item.id);
+                    kept.and_then(|s| s.start_slide)
+                }),
+                ..item
+            })
+            .collect()
+    }
+}
+
 /// Replaces the whole list. Steps that keep their `id` keep being the live step.
 pub async fn put_order(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(body): Json<EventOrder>,
+    Json(body): Json<OrderEdit>,
 ) -> impl IntoResponse {
-    if let Some(error) = invalid(&body.items) {
+    let items = match fetch(&state.pool, id).await {
+        Ok(stored) => body.into_items(&stored),
+        Err(e) => {
+            tracing::error!("put_order: {e}");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    if let Some(error) = invalid(&items) {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response();
     }
     match event_exists(&state.pool, id).await {
@@ -231,7 +274,7 @@ pub async fn put_order(
         }
         Ok(true) => {}
     }
-    let looked_up = match look_up_readings(&state, id, &body.items).await {
+    let looked_up = match look_up_readings(&state, id, &items).await {
         Ok(found) => found,
         Err(error) => {
             return (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response();
@@ -239,7 +282,7 @@ pub async fn put_order(
     };
     let replaced = async {
         let mut tx = state.pool.begin().await?;
-        write(&mut tx, id, &body.items).await?;
+        write(&mut tx, id, &items).await?;
         for (position, verses) in &looked_up {
             sqlx::query(
                 "UPDATE event_order_items SET verses = $1 WHERE event_id = $2 AND position = $3",
@@ -701,6 +744,30 @@ mod tests {
         assert!(invalid(std::slice::from_ref(&song)).is_none());
         song.start_slide = Some(0);
         assert!(invalid(&[song]).is_some());
+    }
+
+    #[test]
+    fn a_start_slide_left_out_is_kept_and_null_clears_it() {
+        let id = Uuid::new_v4();
+        let stored = [OrderItem {
+            id: Some(id),
+            start_slide: Some(-1),
+            ..item(OrderItemKind::Song)
+        }];
+        let start = |step: serde_json::Value| {
+            let edit: OrderEdit = serde_json::from_value(json!({ "items": [step] })).unwrap();
+            edit.into_items(&stored)[0].start_slide
+        };
+        assert_eq!(start(json!({ "id": id, "kind": "song" })), Some(-1));
+        assert_eq!(
+            start(json!({ "id": id, "kind": "song", "startSlide": null })),
+            None
+        );
+        assert_eq!(
+            start(json!({ "id": id, "kind": "song", "startSlide": 3 })),
+            Some(3)
+        );
+        assert_eq!(start(json!({ "kind": "song" })), None, "a new step");
     }
 
     fn readings(items: &[OrderItem]) -> Vec<(usize, &str)> {

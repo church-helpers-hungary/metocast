@@ -85,6 +85,17 @@ describe.skipIf(!isLive)('Order of Service REST API', () => {
     // Only a song opens a deck, so only a song keeps it.
     expect(saved.body.items.map((item) => item.startSlide)).toEqual([-1, null]);
     expect((await put(0)).status).toBe(400);
+
+    // An app from before start slides sends the step without the field: it is kept, not cleared.
+    const id = saved.body.items[0]?.id;
+    const edit = async (step: object) => {
+      const { body } = await apiClient.put<{ items: OrderItem[] }>(`/api/events/${eventId}/order`, {
+        items: [{ id, kind: 'song', title: 'Átnevezve', ...step }],
+      });
+      return body.items[0]?.startSlide;
+    };
+    expect(await edit({})).toBe(-1);
+    expect(await edit({ startSlide: null })).toBeNull();
   });
 
   it('takes a song with no deck, but not one with neither title nor deck', async () => {

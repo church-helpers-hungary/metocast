@@ -712,7 +712,7 @@ pub(crate) async fn open_presentation(
     } else {
         #[cfg(target_os = "macos")]
         {
-            if let Err(error) = open_in_keynote(state, file_path, start_slide).await {
+            if let Err(error) = open_in_keynote(state, file_path, start_slide, client_tx).await {
                 tracing::warn!(%error, "Keynote could not open the file");
             }
         }
@@ -721,12 +721,14 @@ pub(crate) async fn open_presentation(
 }
 
 /// Opens a deck in Keynote and moves to `start_slide`. The deck is read here to find the last
-/// slide with text; one only Keynote can read (`.key`) counts from its very last slide.
+/// slide with text; one only Keynote can read (`.key`) counts from its very last slide. A failed
+/// move is reported to the client that asked, since the deck is open but on the wrong slide.
 #[cfg(target_os = "macos")]
 async fn open_in_keynote(
     state: &AppState,
     file_path: String,
     start_slide: Option<i32>,
+    client_tx: &ClientTx,
 ) -> Result<(), String> {
     state.keynote_connector.open_file(&file_path).await?;
     let Some(start) = start_slide else {
@@ -734,7 +736,7 @@ async fn open_in_keynote(
     };
     let parsed = tokio::task::spawn_blocking(move || presenter::parse_pptx(&file_path))
         .await
-        .map_err(|e| e.to_string())?;
+        .unwrap_or_else(|e| Err(e.to_string()));
     let slide = match parsed {
         Ok(deck) => presenter::start_slide_number(&deck.slides, start).into(),
         Err(error) => {
@@ -742,7 +744,14 @@ async fn open_in_keynote(
             start.into()
         }
     };
-    state.keynote_connector.goto(slide).await
+    if let Err(error) = state.keynote_connector.goto(slide).await {
+        tracing::warn!(%error, slide, "Keynote opened the deck but could not go to its start slide");
+        ws_error(
+            client_tx,
+            &format!("The deck is open, but Keynote could not go to slide {slide}: {error}"),
+        );
+    }
+    Ok(())
 }
 
 /// Parses a deck for the web presenter and shows it on every client. A deck that cannot be
