@@ -33,6 +33,8 @@ use crate::server::websocket;
 
 pub const PHOTO_COUNT: usize = 12;
 const SETTINGS_KEY: &str = "welcome_screen";
+/// The logo's version for light backgrounds, which the OBS caption bar shows.
+const LOGO_ON_LIGHT: &str = "logo-on-light";
 const WIDTH: u32 = 1920;
 const HEIGHT: u32 = 1080;
 /// WCAG AAA for large text. Every line here is large (the smallest is 5% of the slide height),
@@ -45,7 +47,7 @@ const LOWER_THIRD: f64 = 0.66;
 
 /// The church's logo (the cross and flame with its name), with the cross and lettering in white
 /// so it reads on a photo. Replaceable in the settings.
-static DEFAULT_LOGO: &[u8] = include_bytes!("../../assets/welcome/logo.svg");
+pub(super) static DEFAULT_LOGO: &[u8] = include_bytes!("../../assets/welcome/logo.svg");
 
 /// A default photo or font, fetched from the repository the first time it is needed instead of
 /// being built into the server (they are 8.5 MB): pinned to the commit that added them and
@@ -163,6 +165,80 @@ pub async fn greeting(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> sqlx::R
     Ok(stored.title)
 }
 
+async fn logo(pool: &PgPool) -> sqlx::Result<(String, Vec<u8>)> {
+    Ok(asset(pool, "logo")
+        .await?
+        .unwrap_or_else(|| ("image/svg+xml".to_string(), DEFAULT_LOGO.to_vec())))
+}
+
+/// The logo for a light background: its own upload, else the welcome screen's upload, else the
+/// built-in one with dark lettering.
+pub(super) async fn logo_on_light(pool: &PgPool) -> sqlx::Result<(String, Vec<u8>)> {
+    for name in [LOGO_ON_LIGHT, "logo"] {
+        if let Some(found) = asset(pool, name).await? {
+            return Ok(found);
+        }
+    }
+    let dark = String::from_utf8_lossy(DEFAULT_LOGO).replace("fill:#fff", "fill:#16181d");
+    Ok(("image/svg+xml".to_string(), dark.into_bytes()))
+}
+
+/// Once per database, takes over the caption logo the desktop app kept in its own store.
+pub(crate) async fn import_caption_logo(pool: &PgPool, svg: &str) -> anyhow::Result<()> {
+    let first = sqlx::query(
+        "INSERT INTO app_settings (key, value) VALUES ('caption_logo_imported', 'true') \
+         ON CONFLICT (key) DO NOTHING",
+    )
+    .execute(pool)
+    .await?;
+    if first.rows_affected() == 0 {
+        return Ok(());
+    }
+    match readable_logo(svg.as_bytes()) {
+        Some((mime, bytes)) => {
+            sqlx::query(
+                "INSERT INTO welcome_assets (name, mime, bytes) VALUES ($1, $2, $3) \
+                 ON CONFLICT (name) DO NOTHING",
+            )
+            .bind(LOGO_ON_LIGHT)
+            .bind(mime)
+            .bind(bytes)
+            .execute(pool)
+            .await?;
+        }
+        None => tracing::warn!("the old caption logo is not an SVG and was not taken over"),
+    }
+    Ok(())
+}
+
+/// What the event image is made of besides the event.
+pub(super) struct Artwork {
+    pub photo: Option<Vec<u8>>,
+    pub logo: (String, Vec<u8>),
+    pub language: String,
+    pub has_font: bool,
+}
+
+/// Month `number`'s photo, the logo for a dark or light background, the date's language and Montserrat.
+pub(super) async fn artwork(
+    pool: &PgPool,
+    tools_dir: &std::path::Path,
+    number: usize,
+    on_light: bool,
+) -> sqlx::Result<Artwork> {
+    load_fonts(tools_dir).await;
+    Ok(Artwork {
+        photo: photo(pool, tools_dir, number).await?,
+        logo: if on_light {
+            logo_on_light(pool).await?
+        } else {
+            logo(pool).await?
+        },
+        language: load_settings(pool).await?.language,
+        has_font: MONTSERRAT.get().is_some(),
+    })
+}
+
 async fn asset(pool: &PgPool, name: &str) -> sqlx::Result<Option<(String, Vec<u8>)>> {
     sqlx::query_as("SELECT mime, bytes FROM welcome_assets WHERE name = $1")
         .bind(name)
@@ -221,6 +297,7 @@ async fn load_settings(pool: &PgPool) -> sqlx::Result<WelcomeSettings> {
         .fetch_all(pool)
         .await?;
     stored.has_logo = names.iter().any(|n| n == "logo");
+    stored.has_logo_on_light = names.iter().any(|n| n == LOGO_ON_LIGHT);
     stored.replaced_photos = names.iter().filter_map(|n| n.parse().ok()).collect();
     stored.replaced_photos.sort_unstable();
     Ok(stored)
@@ -395,13 +472,33 @@ fn prepare_photo(bytes: &[u8], top_right: bool) -> Result<String, String> {
 /// An uploaded SVG logo. Files it links to are ignored: usvg would otherwise read any path on this
 /// computer that the logo names, `/dev/zero` included.
 fn parse_logo(bytes: &[u8]) -> Result<usvg::Tree, usvg::Error> {
-    let mut options = usvg::Options::default();
+    let mut options = usvg::Options {
+        fontdb: presenter_svg::flatten_options().fontdb.clone(),
+        ..usvg::Options::default()
+    };
     options.image_href_resolver.resolve_string = Box::new(|_, _| None);
     usvg::Tree::from_data(bytes, &options)
 }
 
+/// An uploaded logo as it is stored, or `None` when it is neither a PNG nor an SVG. A PNG stays as
+/// sent, so transparency survives. An SVG's text becomes outlines, since the screens that draw it
+/// have none of its fonts.
+fn readable_logo(bytes: &[u8]) -> Option<(&'static str, Vec<u8>)> {
+    if let Ok(tree) = parse_logo(bytes) {
+        let bytes = if tree.has_text_nodes() {
+            tree.to_string(&usvg::WriteOptions::default()).into_bytes()
+        } else {
+            bytes.to_vec()
+        };
+        return Some(("image/svg+xml", bytes));
+    }
+    image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+        .is_ok()
+        .then(|| ("image/png", bytes.to_vec()))
+}
+
 /// A logo's width for a height of 1: from an SVG's size or a PNG's pixels.
-fn logo_aspect(mime: &str, bytes: &[u8]) -> f64 {
+pub(super) fn logo_aspect(mime: &str, bytes: &[u8]) -> f64 {
     let size = if mime == "image/svg+xml" {
         parse_logo(bytes).ok().map(|tree| {
             (
@@ -440,7 +537,7 @@ async fn load_fonts(tools_dir: &std::path::Path) {
     MONTSERRAT.get_or_init(|| options);
 }
 
-fn text_options() -> &'static usvg::Options<'static> {
+pub(super) fn text_options() -> &'static usvg::Options<'static> {
     MONTSERRAT.get().unwrap_or_else(|| {
         static SYSTEM: OnceLock<usvg::Options<'static>> = OnceLock::new();
         SYSTEM.get_or_init(|| {
@@ -451,7 +548,7 @@ fn text_options() -> &'static usvg::Options<'static> {
     })
 }
 
-fn escape(text: &str) -> String {
+pub(super) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -528,7 +625,7 @@ fn slide_svg(
     ))
 }
 
-fn insert_after_svg_open(svg: &str, content: &str) -> String {
+pub(super) fn insert_after_svg_open(svg: &str, content: &str) -> String {
     let Some(start) = svg.find("<svg") else {
         return svg.to_string();
     };
@@ -638,7 +735,7 @@ fn foreground(
 
 /// The service date in the welcome screen's language: "2026. október 25. vasárnap" as Hungarian
 /// churches write it, or "Sunday, October 25, 2026".
-fn service_date(date: chrono::NaiveDate, language: &str) -> String {
+pub(super) fn service_date(date: chrono::NaiveDate, language: &str) -> String {
     const HU_MONTHS: [&str; 12] = [
         "január",
         "február",
@@ -704,10 +801,7 @@ async fn render(
         .await
         .map_err(|e| e.to_string())?;
     load_fonts(tools_dir).await;
-    let logo = asset(pool, "logo")
-        .await
-        .map_err(|e| e.to_string())?
-        .unwrap_or_else(|| ("image/svg+xml".to_string(), DEFAULT_LOGO.to_vec()));
+    let logo = logo(pool).await.map_err(|e| e.to_string())?;
     let church = stored.church_name.trim().to_string();
     let title = title.trim().to_string();
     let date_text = service_date(date, &stored.language);
@@ -805,12 +899,12 @@ pub async fn show(
 
 // ── REST ──────────────────────────────────────────────────────────────────────
 
-fn internal(error: impl std::fmt::Display) -> axum::response::Response {
+pub(super) fn internal(error: impl std::fmt::Display) -> axum::response::Response {
     tracing::error!("welcome screen: {error}");
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
 
-fn bad_request(message: String) -> axum::response::Response {
+pub(super) fn bad_request(message: String) -> axum::response::Response {
     (StatusCode::BAD_REQUEST, Json(json!({ "error": message }))).into_response()
 }
 
@@ -944,28 +1038,42 @@ pub async fn get_preview(
 }
 
 pub async fn get_logo(State(state): State<AppState>) -> impl IntoResponse {
-    match asset(&state.pool, "logo").await {
-        Ok(Some((mime, bytes))) => ([(header::CONTENT_TYPE, mime)], bytes).into_response(),
-        // The built-in logo until one is uploaded.
-        Ok(None) => ([(header::CONTENT_TYPE, "image/svg+xml")], DEFAULT_LOGO).into_response(),
+    match logo(&state.pool).await {
+        Ok((mime, bytes)) => ([(header::CONTENT_TYPE, mime)], bytes).into_response(),
         Err(e) => internal(e),
     }
 }
 
-/// Takes a PNG (kept as sent, so transparency survives) or an SVG.
+/// Also served without a token as `/caption/logo`, for the OBS caption bar.
+pub async fn get_logo_on_light(State(state): State<AppState>) -> impl IntoResponse {
+    match logo_on_light(&state.pool).await {
+        Ok((mime, bytes)) => ([(header::CONTENT_TYPE, mime)], bytes).into_response(),
+        Err(e) => internal(e),
+    }
+}
+
+/// Takes a PNG or an SVG.
 pub async fn put_logo(State(state): State<AppState>, body: Bytes) -> impl IntoResponse {
-    let mime = if parse_logo(&body).is_ok() {
-        "image/svg+xml"
-    } else if image::load_from_memory_with_format(&body, image::ImageFormat::Png).is_ok() {
-        "image/png"
-    } else {
-        return bad_request("The logo must be a PNG or an SVG file".to_string());
-    };
-    store(&state.pool, "logo", mime, body.to_vec()).await
+    store_logo(&state.pool, "logo", &body).await
+}
+
+pub async fn put_logo_on_light(State(state): State<AppState>, body: Bytes) -> impl IntoResponse {
+    store_logo(&state.pool, LOGO_ON_LIGHT, &body).await
+}
+
+async fn store_logo(pool: &PgPool, name: &str, body: &[u8]) -> axum::response::Response {
+    match readable_logo(body) {
+        Some((mime, bytes)) => store(pool, name, mime, bytes).await,
+        None => bad_request("The logo must be a PNG or an SVG file".to_string()),
+    }
 }
 
 pub async fn delete_logo(State(state): State<AppState>) -> impl IntoResponse {
     remove(&state.pool, "logo").await
+}
+
+pub async fn delete_logo_on_light(State(state): State<AppState>) -> impl IntoResponse {
+    remove(&state.pool, LOGO_ON_LIGHT).await
 }
 
 async fn store(pool: &PgPool, name: &str, mime: &str, bytes: Vec<u8>) -> axum::response::Response {
@@ -996,8 +1104,33 @@ async fn remove(pool: &PgPool, name: &str) -> axum::response::Response {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+
+    pub(in crate::server) fn use_repo_fonts() {
+        MONTSERRAT.get_or_init(|| {
+            let mut options = usvg::Options::default();
+            for font in &FONTS {
+                options.fontdb_mut().load_font_data(repo_bytes(font));
+            }
+            options.font_family = "Montserrat".to_string();
+            options
+        });
+    }
+
+    pub(in crate::server) fn default_photo(month: usize) -> Vec<u8> {
+        repo_bytes(&DEFAULT_PHOTOS[month - 1])
+    }
+
+    #[test]
+    fn a_logo_with_live_text_is_stored_as_outlines() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="50"><text x="5" y="40" font-size="30">Kereszt</text></svg>"#;
+        let (mime, stored) = readable_logo(svg).unwrap();
+        assert_eq!(mime, "image/svg+xml");
+        let stored = String::from_utf8(stored).unwrap();
+        assert!(stored.contains("<path") && !stored.contains("<text"));
+        assert!(readable_logo(b"not a logo").is_none());
+    }
 
     #[test]
     fn a_logo_cannot_open_files_on_the_server() {
@@ -1100,12 +1233,7 @@ mod tests {
 
     #[test]
     fn the_slide_is_an_svg_with_the_photo_zooming_and_the_text_as_outlines() {
-        let mut options = usvg::Options::default();
-        for font in &FONTS {
-            options.fontdb_mut().load_font_data(repo_bytes(font));
-        }
-        options.font_family = "Montserrat".to_string();
-        MONTSERRAT.get_or_init(|| options);
+        use_repo_fonts();
         let photo = repo_bytes(&DEFAULT_PHOTOS[9]);
         let svg = slide_svg(
             Some(&photo),

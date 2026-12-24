@@ -21,7 +21,8 @@ use metocast_core::{
     },
     events::{
         BibleReference, BibleVerse, CreateBibleReference, CreateConnection, CreateEvent, Event,
-        EventConnection, EventSummary, OrderItem, OrderItemKind,
+        EventConnection, EventImage, EventImageSettings, EventSummary, ImageStyle, OrderItem,
+        OrderItemKind,
     },
     media::{
         AsShot, AudioInfo, AudioProbe, AudioProgress, AudioReport, AudioRequest, AudioSettings,
@@ -128,10 +129,28 @@ pub struct EventRecord {
     pub speaker: String,
     pub description: String,
     pub auto_upload_enabled: bool,
+    /// Whether YouTube gets the event's image as the broadcast's thumbnail.
+    pub youtube_image_enabled: bool,
+    /// `default`, `panel-dark`, `panel-light`, `plain-light` or `plain-dark`.
+    pub image_style: String,
+    /// Why YouTube refused the image, or it could not be sent.
+    pub image_error: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     pub connections: Vec<EventConnectionRecord>,
     pub bible_references: Vec<BibleReferenceRecord>,
+}
+
+/// What an event's image shows, for a preview of an event that is still being edited.
+#[derive(Clone, PartialEq, uniffi::Record)]
+pub struct EventImageRecord {
+    pub title: String,
+    pub speaker: String,
+    /// RFC 3339.
+    pub date_time: String,
+    pub textus: String,
+    pub leckio: String,
+    pub style: String,
 }
 
 /// What the event editor saves. An empty `reference` removes that Bible reference.
@@ -146,6 +165,8 @@ pub struct EventDraftRecord {
     pub speaker: String,
     pub description: String,
     pub auto_upload_enabled: bool,
+    pub youtube_image_enabled: bool,
+    pub image_style: String,
     pub youtube_privacy: String,
     pub bible_references: Vec<BibleReferenceRecord>,
 }
@@ -528,6 +549,7 @@ pub struct WelcomeSettingsRecord {
     pub church_name: String,
     pub language: String,
     pub has_logo: bool,
+    pub has_logo_on_light: bool,
     pub replaced_photos: Vec<u32>,
 }
 
@@ -539,6 +561,7 @@ impl From<WelcomeSettings> for WelcomeSettingsRecord {
             church_name: s.church_name,
             language: s.language,
             has_logo: s.has_logo,
+            has_logo_on_light: s.has_logo_on_light,
             replaced_photos: s.replaced_photos,
         }
     }
@@ -1277,6 +1300,9 @@ pub struct ServerSettingsRecord {
     pub title_template: String,
     /// The template of the English YouTube title.
     pub title_template_en: String,
+    /// The style of every event image that doesn't choose its own.
+    pub image_style: String,
+    pub send_images_to_youtube: bool,
     /// Where `Generate Slides` writes an event's Bible decks.
     pub slide_folder: String,
     pub song_slide_folder: String,
@@ -2266,6 +2292,8 @@ impl AppleClient {
         Ok(ServerSettingsRecord {
             title_template: settings.title_template,
             title_template_en: settings.title_template_en,
+            image_style: settings.event_images.style.as_str().to_string(),
+            send_images_to_youtube: settings.event_images.send_to_youtube,
             slide_folder: settings.slide_folder,
             song_slide_folder: settings.song_slide_folder,
         })
@@ -2287,6 +2315,10 @@ impl AppleClient {
         let settings = metocast_client::ServerSettings {
             title_template: settings.title_template,
             title_template_en: settings.title_template_en,
+            event_images: EventImageSettings {
+                send_to_youtube: settings.send_images_to_youtube,
+                style: ImageStyle::parse(&settings.image_style),
+            },
             slide_folder: settings.slide_folder,
             song_slide_folder: settings.song_slide_folder,
         };
@@ -2440,6 +2472,7 @@ impl AppleClient {
             church_name: settings.church_name,
             language: settings.language,
             has_logo: settings.has_logo,
+            has_logo_on_light: settings.has_logo_on_light,
             replaced_photos: settings.replaced_photos,
         };
         let client = self.client.clone();
@@ -2484,6 +2517,42 @@ impl AppleClient {
     pub async fn remove_welcome_logo(&self) -> Result<(), AppleError> {
         let client = self.client.clone();
         self.run(async move { client.remove_welcome_logo().await })
+            .await
+    }
+
+    /// The logo's version for light backgrounds: light event images and the OBS caption bar.
+    pub async fn set_logo_on_light(&self, bytes: Vec<u8>) -> Result<(), AppleError> {
+        let client = self.client.clone();
+        self.run(async move { client.set_logo_on_light(bytes).await })
+            .await
+    }
+
+    pub async fn remove_logo_on_light(&self) -> Result<(), AppleError> {
+        let client = self.client.clone();
+        self.run(async move { client.remove_logo_on_light().await })
+            .await
+    }
+
+    /// The image an event with these fields would have: a JPEG `width` pixels wide (320 to 7680,
+    /// which is 8K), or the SVG.
+    pub async fn event_image(
+        &self,
+        image: EventImageRecord,
+        width: u32,
+        svg: bool,
+    ) -> Result<Vec<u8>, AppleError> {
+        let image = EventImage {
+            date_time: chrono::DateTime::parse_from_rfc3339(&image.date_time)
+                .map_err(|_| AppleError::InvalidInput)?
+                .to_utc(),
+            title: image.title,
+            speaker: image.speaker,
+            textus: image.textus,
+            leckio: image.leckio,
+            style: ImageStyle::parse(&image.style),
+        };
+        let client = self.client.clone();
+        self.run(async move { client.event_image(&image, width, svg).await })
             .await
     }
 
@@ -2712,6 +2781,11 @@ impl From<BibleReference> for BibleReferenceRecord {
 
 impl From<Event> for EventRecord {
     fn from(event: Event) -> Self {
+        let image_error = event
+            .connection("youtube")
+            .and_then(|connection| connection.extra.as_ref())
+            .and_then(|extra| extra["imageError"].as_str())
+            .map(str::to_string);
         Self {
             id: event.id.to_string(),
             title: event.title,
@@ -2722,6 +2796,9 @@ impl From<Event> for EventRecord {
             speaker: event.speaker,
             description: event.description,
             auto_upload_enabled: event.auto_upload_enabled,
+            youtube_image_enabled: event.youtube_image_enabled,
+            image_style: event.image_style.as_str().to_string(),
+            image_error,
             created_at: event.created_at.to_rfc3339(),
             updated_at: event.updated_at.to_rfc3339(),
             connections: event.connections.into_iter().map(Into::into).collect(),
@@ -2746,6 +2823,8 @@ impl TryFrom<EventDraftRecord> for CreateEvent {
             speaker: Some(draft.speaker),
             description: Some(draft.description),
             auto_upload_enabled: Some(draft.auto_upload_enabled),
+            youtube_image_enabled: Some(draft.youtube_image_enabled),
+            image_style: Some(ImageStyle::parse(&draft.image_style)),
             // Other platforms keep their stored privacy; the server creates them on insert.
             connections: Some(vec![CreateConnection {
                 platform: "youtube".to_string(),
@@ -3586,6 +3665,8 @@ mod tests {
             speaker: "Pastor".to_string(),
             description: String::new(),
             auto_upload_enabled: true,
+            youtube_image_enabled: false,
+            image_style: "plain-dark".to_string(),
             youtube_privacy: "unlisted".to_string(),
             bible_references: vec![BibleReferenceRecord {
                 reference_type: "leckio".to_string(),
@@ -3597,6 +3678,8 @@ mod tests {
         let body = serde_json::to_value(CreateEvent::try_from(draft.clone()).unwrap()).unwrap();
         assert_eq!(body["date_time"], "2026-09-20T08:00:00Z");
         assert_eq!(body["title_en"], "Sunday service");
+        assert_eq!(body["youtube_image_enabled"], false);
+        assert_eq!(body["image_style"], "plain-dark");
         assert_eq!(body["computed_title_en"], "2026-09-20 Sunday service");
         assert_eq!(
             body["connections"],

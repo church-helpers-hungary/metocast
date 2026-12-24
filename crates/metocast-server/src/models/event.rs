@@ -4,7 +4,8 @@ use uuid::Uuid;
 
 pub use metocast_core::events::{
     BibleReference, CreateBibleReference, CreateConnection, CreateEvent, Event, EventConnection,
-    EventSummary, SlideFolder, TitleTemplate, TitleTemplateEn, UpdateEvent, current_event,
+    EventSummary, ImageStyle, SlideFolder, TitleTemplate, TitleTemplateEn, UpdateEvent,
+    current_event,
 };
 
 /// Raw DB row for the `events` table — no platform fields, no connections, no bible refs.
@@ -20,6 +21,8 @@ struct EventRow {
     pub speaker: String,
     pub description: String,
     pub auto_upload_enabled: bool,
+    pub youtube_image_enabled: bool,
+    pub image_style: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -110,6 +113,8 @@ pub async fn fetch_event(id: Uuid, pool: &PgPool) -> anyhow::Result<Option<Event
         speaker: row.speaker,
         description: row.description,
         auto_upload_enabled: row.auto_upload_enabled,
+        youtube_image_enabled: row.youtube_image_enabled,
+        image_style: ImageStyle::parse(&row.image_style),
         created_at: row.created_at,
         updated_at: row.updated_at,
         connections: connections.into_iter().map(Into::into).collect(),

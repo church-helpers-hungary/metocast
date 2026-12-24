@@ -10,6 +10,7 @@
     NativeDateInput,
     ReferenceInput,
     Segmented,
+    Select,
     ToggleRow,
     StickyActionBar,
     Skeleton,
@@ -42,7 +43,13 @@
     DEFAULT_TITLE_TEMPLATE,
     DEFAULT_TITLE_TEMPLATE_EN,
   } from '@metocast/core-client';
-  import type { Event, BibleVerse, EventConnection } from '@metocast/core-client/schemas/event';
+  import { ImageStyleSchema } from '@metocast/core-client/schemas/event';
+  import type {
+    Event,
+    BibleVerse,
+    EventConnection,
+    ImageStyle,
+  } from '@metocast/core-client/schemas/event';
   import type { Job } from '@metocast/core-client/schemas/queue';
   import type { CronJob } from '@metocast/core-client';
   import type { Recording } from '@metocast/core-client/schemas/recording';
@@ -54,6 +61,7 @@
   import { dateLong, toDateInput, toTimeInput, fromDateTimeInput } from '$lib/format';
   import NotifBell from '$lib/NotifBell.svelte';
   import TitlePreview from '$lib/TitlePreview.svelte';
+  import EventImagePreview from '$lib/EventImagePreview.svelte';
   import RecordingVideo from '$lib/RecordingVideo.svelte';
   import { refusal } from '$lib/refusal';
 
@@ -81,6 +89,8 @@
   let description = $state('');
   let privacy = $state<'public' | 'unlisted' | 'private'>('public');
   let autoUpload = $state(true);
+  let imageStyle = $state<ImageStyle>('default');
+  let sendImage = $state(true);
   let textus = $state('');
   let leckio = $state('');
   let textusData = $state<RefData | null>(null);
@@ -154,6 +164,25 @@
       loc,
     ),
   );
+  const image = $derived({
+    title,
+    speaker,
+    dateTime: fromDateTimeInput(date, time),
+    textus,
+    leckio,
+    style: imageStyle,
+  });
+  const imageStyles = $derived(
+    ImageStyleSchema.options.map((value) => ({ value, label: $_(`eventImage.styles.${value}`) })),
+  );
+  /** Why YouTube doesn't have the image, from the last save. */
+  const imageError = $derived.by(() => {
+    const reason = existingConnections.find((c) => c.platform === 'youtube')?.extra?.['imageError'];
+    if (typeof reason !== 'string') return '';
+    const key = `eventImage.errors.${reason}`;
+    const known = $_(key);
+    return $_('eventImage.notSent', { values: { reason: known === key ? reason : known } });
+  });
   const titleRemaining = $derived(TITLE_LIMIT - autoTitle.length);
   // No English title means no English line, so the video gets no `en` localization.
   const autoTitleEn = $derived(
@@ -297,6 +326,8 @@
       description = e.description;
       storedDescription = e.description;
       autoUpload = e.autoUploadEnabled;
+      imageStyle = e.imageStyle;
+      sendImage = e.youtubeImageEnabled;
       existingConnections = e.connections;
       jobs = await listJobs('platform_sync').catch(() => []);
       const yt = e.connections.find((c) => c.platform === 'youtube');
@@ -492,6 +523,8 @@
       speaker: speaker.trim(),
       description: description.trim(),
       auto_upload_enabled: autoUpload,
+      youtube_image_enabled: sendImage,
+      image_style: imageStyle,
       connections: buildConnections(),
       bible_references: buildRefs(),
     };
@@ -683,7 +716,20 @@
         {/if}
       </FormSection>
 
-      <FormSection number="05" label={$_('editor.recording')} last={!eventId}>
+      <FormSection number="05" label={$_('eventImage.section')} hint={$_('eventImage.hint')}>
+        {#if date}<EventImagePreview {image} />{/if}
+        <div class="field">
+          <Select options={imageStyles} bind:value={imageStyle} label={$_('eventImage.style')} />
+        </div>
+        <ToggleRow
+          label={$_('eventImage.send')}
+          sub={$_('eventImage.sendHint')}
+          bind:checked={sendImage}
+        />
+        {#if imageError}<p class="image-error" role="status">{imageError}</p>{/if}
+      </FormSection>
+
+      <FormSection number="06" label={$_('editor.recording')} last={!eventId}>
         <ToggleRow
           label={$_('editor.autoUpload')}
           sub={$_('editor.autoUploadHint')}
@@ -711,7 +757,7 @@
       </FormSection>
 
       {#if eventId}
-        <FormSection number="06" label={$_('editor.platform.label')} last>
+        <FormSection number="07" label={$_('editor.platform.label')} last>
           <List>
             {#each platforms as p, i (p.id)}
               {@const url = p.url}
@@ -843,6 +889,12 @@
   }
   .ask {
     margin: 0;
+  }
+  .image-error {
+    margin: 8px 0 0;
+    color: var(--status-warn);
+    font-size: 12px;
+    overflow-wrap: anywhere;
   }
   .note {
     padding: 24px 32px;

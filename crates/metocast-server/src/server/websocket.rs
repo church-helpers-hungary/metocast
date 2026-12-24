@@ -28,14 +28,15 @@ use crate::models::{
     cron_job::{self, CreateCronJob, UpdateCronJob},
     device_listener::DeviceListener,
     event::{
-        CreateBibleReference, CreateConnection, CreateEvent, Event, EventSummary, UpdateEvent,
-        current_event, fetch_event, fetch_event_summaries,
+        CreateBibleReference, CreateConnection, CreateEvent, Event, EventSummary, ImageStyle,
+        UpdateEvent, current_event, fetch_event, fetch_event_summaries,
     },
     recording::{CreateRecording, FlagUploadItem, Recording, RecordingUpload},
     untracked_recording,
 };
 use crate::recording_control::{self, AudioStop};
 use crate::server::AppState;
+use crate::server::event_image;
 use crate::server::order;
 use crate::server::ppt;
 use crate::server::presenter;
@@ -136,6 +137,11 @@ enum WsCommand {
         speaker: Option<String>,
         description: Option<String>,
         auto_upload_enabled: Option<bool>,
+        /// Send the event's image to YouTube as the thumbnail. On for a new event; omitted on update keeps the stored choice.
+        youtube_image_enabled: Option<bool>,
+        /// How the event's image looks: `panel-dark` (text beside the month's photo) or `panel-light`, `plain-light` (large type, no photo) or `plain-dark`, or `default` for the one in the settings. Omitted on update keeps the stored one.
+        #[schemars(with = "Option<String>")]
+        image_style: Option<ImageStyle>,
         #[schemars(with = "Option<Vec<serde_json::Value>>")]
         connections: Option<Vec<CreateConnection>>,
         #[schemars(with = "Option<Vec<serde_json::Value>>")]
@@ -154,6 +160,11 @@ enum WsCommand {
         speaker: Option<String>,
         description: Option<String>,
         auto_upload_enabled: Option<bool>,
+        /// Send the event's image to YouTube as the thumbnail. On for a new event; omitted on update keeps the stored choice.
+        youtube_image_enabled: Option<bool>,
+        /// How the event's image looks: `panel-dark` (text beside the month's photo) or `panel-light`, `plain-light` (large type, no photo) or `plain-dark`, or `default` for the one in the settings. Omitted on update keeps the stored one.
+        #[schemars(with = "Option<String>")]
+        image_style: Option<ImageStyle>,
         #[schemars(with = "Option<Vec<serde_json::Value>>")]
         connections: Option<Vec<CreateConnection>>,
         #[schemars(with = "Option<Vec<serde_json::Value>>")]
@@ -1851,6 +1862,8 @@ async fn handle_ws_command(
             speaker,
             description,
             auto_upload_enabled,
+            youtube_image_enabled,
+            image_style,
             connections,
             bible_references,
         } => {
@@ -1863,6 +1876,8 @@ async fn handle_ws_command(
                 speaker,
                 description,
                 auto_upload_enabled,
+                youtube_image_enabled,
+                image_style,
                 connections,
                 bible_references,
             };
@@ -1873,8 +1888,8 @@ async fn handle_ws_command(
                     .await?;
                 let event_id: Uuid = sqlx::query_scalar(
                     "INSERT INTO events (title, computed_title, date_time, speaker, description, \
-                     auto_upload_enabled, title_en, computed_title_en) \
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+                     auto_upload_enabled, title_en, computed_title_en, youtube_image_enabled, \
+                     image_style) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
                 )
                 .bind(&body.title)
                 .bind(body.computed_title.unwrap_or_default())
@@ -1884,6 +1899,8 @@ async fn handle_ws_command(
                 .bind(body.auto_upload_enabled.unwrap_or(false))
                 .bind(body.title_en.unwrap_or_default())
                 .bind(body.computed_title_en.unwrap_or_default())
+                .bind(body.youtube_image_enabled.unwrap_or(true))
+                .bind(body.image_style.unwrap_or_default().as_str())
                 .fetch_one(&mut *tx)
                 .await?;
                 let mut conn_map: Vec<(String, String)> = vec![
@@ -1942,6 +1959,8 @@ async fn handle_ws_command(
             speaker,
             description,
             auto_upload_enabled,
+            youtube_image_enabled,
+            image_style,
             connections,
             bible_references,
         } => {
@@ -1954,6 +1973,8 @@ async fn handle_ws_command(
                 speaker,
                 description,
                 auto_upload_enabled,
+                youtube_image_enabled,
+                image_style,
                 connections,
                 bible_references,
             };
@@ -1966,6 +1987,8 @@ async fn handle_ws_command(
                     "UPDATE events SET title=$1, computed_title=$2, date_time=$3, speaker=$4, \
                      description=$5, auto_upload_enabled=$6, \
                      title_en=COALESCE($8, title_en), computed_title_en=COALESCE($9, computed_title_en), \
+                     youtube_image_enabled=COALESCE($10, youtube_image_enabled), \
+                     image_style=COALESCE($11, image_style), \
                      updated_at=NOW() WHERE id=$7 RETURNING id",
                 )
                 .bind(&body.title)
@@ -1977,6 +2000,8 @@ async fn handle_ws_command(
                 .bind(id)
                 .bind(body.title_en)
                 .bind(body.computed_title_en)
+                .bind(body.youtube_image_enabled)
+                .bind(body.image_style.map(ImageStyle::as_str))
                 .fetch_optional(&mut *tx)
                 .await?;
                 if updated_id.is_none() {
@@ -4395,9 +4420,13 @@ pub async fn write_youtube_result(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    fetch_event(event_id, &state.pool)
-        .await?
-        .ok_or_else(|| anyhow::anyhow!("event {event_id} not found after YouTube write"))
+    let written = async || {
+        fetch_event(event_id, &state.pool)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("event {event_id} not found after YouTube write"))
+    };
+    event_image::send_to_youtube(state, &written().await?, &result.broadcast_id).await?;
+    written().await
 }
 
 pub async fn write_youtube_status(

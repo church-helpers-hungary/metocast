@@ -533,7 +533,8 @@ struct EventPicker: View {
 /// The browser source OBS shows over the stream. This builds its address.
 private struct CaptionOverlayView: View {
     let session: MetocastSession
-    @State private var kind = "caption"
+    @State private var boldText = ""
+    @State private var lightText = ""
     @State private var resolution = "1080p"
     @State private var showLogo = true
     @State private var copied = false
@@ -541,9 +542,10 @@ private struct CaptionOverlayView: View {
     private var url: String {
         var components = URLComponents(string: session.baseURL.hasSuffix("/") ? session.baseURL + "caption" : session.baseURL + "/caption")
         components?.queryItems = [
-            URLQueryItem(name: "type", value: kind),
             URLQueryItem(name: "resolution", value: resolution == "4k" ? "4k" : "1080p"),
             URLQueryItem(name: "showLogo", value: showLogo ? "true" : "false"),
+            URLQueryItem(name: "bold", value: boldText),
+            URLQueryItem(name: "light", value: lightText),
         ]
         return components?.url?.absoluteString ?? ""
     }
@@ -551,18 +553,15 @@ private struct CaptionOverlayView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Overlay", selection: $kind) {
-                    Text("Caption").tag("caption")
-                    Text("Full Screen").tag("full")
-                    Text("Preview").tag("preview")
-                }
+                TextField("Bold Text", text: $boldText)
+                TextField("Light Text", text: $lightText)
                 Picker("Resolution", selection: $resolution) {
                     Text("1080p").tag("1080p")
                     Text("4K").tag("4k")
                 }
                 Toggle("Show Logo", isOn: $showLogo)
             } footer: {
-                Text("The overlay shows the current event's title, which the server fills in.")
+                Text("The bar shows this text. Its logo is the one for light backgrounds, set in Presentation Settings.")
             }
             Section {
                 Text(url).font(.footnote.monospaced()).textSelection(.enabled)

@@ -2080,16 +2080,6 @@
         }
       }
     },
-    "Caption" : {
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Felirat"
-          }
-        }
-      }
-    },
     "Caption Finished YouTube Uploads" : {
       "comment" : "Named in English by the Rust core (metocast_core::config); looked up at runtime",
       "extractionState" : "manual",
@@ -4156,16 +4146,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Képkivágás (16:9 vagy eredeti)"
-          }
-        }
-      }
-    },
-    "Full Screen" : {
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Teljes képernyő"
           }
         }
       }
@@ -6516,16 +6496,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kimeneti mappa"
-          }
-        }
-      }
-    },
-    "Overlay" : {
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réteg"
           }
         }
       }
@@ -9264,16 +9234,6 @@
         }
       }
     },
-    "The overlay shows the current event's title, which the server fills in." : {
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A réteg az aktuális esemény címét mutatja, amelyet a szerver tölt ki."
-          }
-        }
-      }
-    },
     "The recording didn't end cleanly: the last good frame stands in for %llu damaged frames at its end" : {
       "localizations" : {
         "en" : {
@@ -11214,6 +11174,246 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A mappák a szerver Macjén lévő útvonalak, ide kerülnek a készített diasorok. Az angol cím sablonból készül az a YouTube-cím, amit az angol nyelvű nézők látnak; a {title} az esemény angol címe."
+          }
+        }
+      }
+    },
+    "As in Settings" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A beállítások szerint"
+          }
+        }
+      }
+    },
+    "Panel, Dark" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel, sötét"
+          }
+        }
+      }
+    },
+    "Panel, Light" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel, világos"
+          }
+        }
+      }
+    },
+    "Plain, Light" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egyszerű, világos"
+          }
+        }
+      }
+    },
+    "Plain, Dark" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egyszerű, sötét"
+          }
+        }
+      }
+    },
+    "Event image" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az esemény képe"
+          }
+        }
+      }
+    },
+    "Event Image" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az esemény képe"
+          }
+        }
+      }
+    },
+    "Save Image" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kép mentése"
+          }
+        }
+      }
+    },
+    "JPEG" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JPEG"
+          }
+        }
+      }
+    },
+    "JPEG, 8K" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JPEG, 8K"
+          }
+        }
+      }
+    },
+    "SVG" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVG"
+          }
+        }
+      }
+    },
+    "Style" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stílus"
+          }
+        }
+      }
+    },
+    "Use as YouTube Thumbnail" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legyen ez a YouTube-indexkép"
+          }
+        }
+      }
+    },
+    "YouTube doesn't have this image: %@" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A YouTube-on nincs fent ez a kép: %@"
+          }
+        }
+      }
+    },
+    "Sent when the event is scheduled, and again when the image changes. Turn it off to keep a thumbnail made in YouTube Studio." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ütemezéskor küldjük el, és újra, ha a kép változik. Kapcsold ki, ha a YouTube Stúdióban készített indexképet szeretnéd megtartani."
+          }
+        }
+      }
+    },
+    "Logo for Light Backgrounds" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logó világos háttérre"
+          }
+        }
+      }
+    },
+    "Shown on light event images and the OBS caption bar" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A világos eseményképeken és az OBS feliratsávján látszik"
+          }
+        }
+      }
+    },
+    "Event Image Style" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az eseményképek stílusa"
+          }
+        }
+      }
+    },
+    "Send Event Images to YouTube" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eseményképek küldése a YouTube-ra"
+          }
+        }
+      }
+    },
+    "The photo or font isn't downloaded yet. Save the event again later." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A fotó vagy a betűtípus még nem töltődött le. Mentsd el később újra az eseményt."
+          }
+        }
+      }
+    },
+    "Bold Text" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Félkövér szöveg"
+          }
+        }
+      }
+    },
+    "Light Text" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vékony szöveg"
+          }
+        }
+      }
+    },
+    "The bar shows this text. Its logo is the one for light backgrounds, set in Presentation Settings." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sáv ezt a szöveget mutatja. A logója a világos háttérre való, a Prezentáció beállításaiban adható meg."
+          }
+        }
+      }
+    },
+    "Save As…" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentés másként…"
           }
         }
       }

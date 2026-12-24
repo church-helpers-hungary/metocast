@@ -1,0 +1,26 @@
+meta {
+  name: Get Event Image
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{baseUrl}}/api/events/{{eventId}}/image
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+docs {
+  The picture YouTube gets as the thumbnail, as a 1280×720 JPEG. `?format=svg` returns the SVG;
+  `?width=7680` an 8K JPEG (320 to 7680).
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+}

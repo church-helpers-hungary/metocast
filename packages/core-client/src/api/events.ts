@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { apiFetch } from './client.js';
+import { apiFetch, apiFetchBlob } from './client.js';
 import { sendWsCommand } from '../ws/client.js';
 import {
   EventOrderSchema,
@@ -8,6 +8,7 @@ import {
   EventSummarySchema,
   TranslatedTitleSchema,
   type Event,
+  type EventImage,
   type EventSummary,
   type CreateEventPayload,
   type UpdateEventPayload,
@@ -28,6 +29,18 @@ export function createEvent(payload: CreateEventPayload): Promise<Event> {
 
 export function updateEvent(id: string, payload: UpdateEventPayload): Promise<Event> {
   return apiFetch(`/api/events/${id}`, EventSchema, { method: 'PUT', body: payload });
+}
+
+/**
+ * The image an event with these fields would have, which YouTube gets as the thumbnail: a JPEG
+ * `width` pixels wide (up to 7680, 8K), or the SVG. The core stores nothing.
+ */
+export function drawEventImage(
+  image: EventImage,
+  output: { format?: 'jpeg' | 'svg'; width?: number } = {},
+): Promise<Blob> {
+  const { format = 'jpeg', width = 1280 } = output;
+  return apiFetchBlob(`/api/events/image?format=${format}&width=${width}`, image);
 }
 
 /** An English title for a Hungarian sermon title. The core sends it to OpenAI and stores nothing. */

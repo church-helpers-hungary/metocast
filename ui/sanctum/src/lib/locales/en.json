@@ -1129,5 +1129,37 @@
       "no_live_transcript": "No live transcript was running while this was recorded.",
       "recording_start_unknown": "Metocast can't tell when this file was recorded, so it can't place the transcript. Add a caption file instead."
     }
+  },
+  "eventImage": {
+    "section": "Event image",
+    "hint": "YouTube thumbnail",
+    "alt": "Preview of the event image",
+    "style": "Style",
+    "styles": {
+      "default": "As in the settings",
+      "settingsDefault": "Panel, dark (standard)",
+      "panel-dark": "Panel, dark",
+      "panel-light": "Panel, light",
+      "plain-light": "Plain, light",
+      "plain-dark": "Plain, dark"
+    },
+    "send": "Use as YouTube thumbnail",
+    "sendHint": "Sent when the event is scheduled, and again when the image changes",
+    "sendAllHint": "Each event can turn it off for itself",
+    "failed": "The image could not be drawn",
+    "notSent": "YouTube didn’t take the image: {reason}",
+    "errors": {
+      "event_image_not_ready": "the photo or font isn’t downloaded yet. Save the event again later.",
+      "not_authenticated": "YouTube is signed out."
+    },
+    "sizes": {
+      "jpeg": "JPEG",
+      "large": "JPEG, 8K",
+      "svg": "SVG"
+    },
+    "download": "Download",
+    "sampleTitle": "The Bread of Life",
+    "saved": "Image settings saved",
+    "save": "Save"
   }
 }

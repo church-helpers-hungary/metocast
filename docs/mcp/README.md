@@ -101,9 +101,13 @@ update notifications (see Subscriptions below); a `GET` without that answers `40
 - **Tools** for every REST operation and every WebSocket command, one per operation, named like
   `events_create`, `obs_stream_start`, `media_renders_start`. Each carries `readOnlyHint`,
   `destructiveHint` and `idempotentHint`. Inputs are JSON Schema taken from the code.
-- **Files** for the tools that take one (`presenter_welcome_photo_set`, `presenter_welcome_logo_set`):
+- **Files** for the tools that take one (`presenter_welcome_photo_set`, `presenter_welcome_logo_set`,
+  `presenter_welcome_logo_on_light_set`):
   `path` names a file on the server's disk and is refused from another computer, `data` carries the
   bytes in base64 from an agent anywhere.
+- **Pictures** from `events_image_get` and `events_image_preview`: the [event image](../features/event-image.md)
+  YouTube gets as the thumbnail, as image content the agent can look at. It is asked to check the image
+  after scheduling and to ask you before switching a busy one to the plain style.
 - **`events_poll`** for what changed: connector status, event and recording changes, upload
   progress, notifications, transcript lines. Pass the `next` cursor from the last call back as
   `since`, and `wait_ms` to wait for something new. Message types are listed in

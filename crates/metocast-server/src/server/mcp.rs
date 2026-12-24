@@ -72,7 +72,7 @@ pub struct McpConfig {
 #[rustfmt::skip]
 const REST: &[(&str, &str, &str, &str)] = &[
     ("GET", "/events", "events.list", "List service events"),
-    ("POST", "/events", "events.create", "Create a service event; it starts with the default Order of Service (welcome, songs, Lekció, Textus, preaching, announcements)"),
+    ("POST", "/events", "events.create", "Create a service event; it starts with the default Order of Service (welcome, songs, Lekció, Textus, preaching, announcements). Then look at its image with events_image_get"),
     ("GET", "/events/{id}", "events.get", "Read one service event"),
     ("PUT", "/events/{id}", "events.update", "Update a service event; a Lekció or Textus set or changed here gets a step in its Order of Service if it has none"),
     ("DELETE", "/events/{id}", "events.delete", "Delete a service event"),
@@ -103,6 +103,10 @@ const REST: &[(&str, &str, &str, &str)] = &[
     ("DELETE", "/transcripts/{id}", "transcripts_delete", "Delete a stored live transcript and its lines"),
     ("GET", "/transcripts/{id}/download", "transcripts_download", "Read a stored transcript as .txt, .srt or .vtt"),
     ("POST", "/transcripts/{id}/cleanup", "transcripts_cleanup", "Start the OpenAI clean-up of a finished transcript"),
+    ("GET", "/events/{id}/image", "events_image_get", "See an event's image, which YouTube gets as the thumbnail. Look at the picture: when it is too busy on the panel (a long title set small, a restless photo), ask the user whether to switch to plain before changing it with events_update's `image_style`; leave `query` out unless asked for SVG or a larger size"),
+    ("POST", "/events/image", "events_image_preview", "See the image an event would have, in any style, without saving anything; to compare styles before asking the user"),
+    ("GET", "/settings/event-image", "settings_event_image_get", "Read the style events' images have by default and whether YouTube gets them"),
+    ("PUT", "/settings/event-image", "settings_event_image_set", "Set the default style of events' images and whether YouTube gets them as thumbnails; ask the user first, it applies to every event"),
     ("GET", "/settings/title-template", "settings_title_template_get", "Read the event title template"),
     ("PUT", "/settings/title-template", "settings_title_template_set", "Set the event title template"),
     ("GET", "/settings/title-template-en", "settings_title_template_en_get", "Read the English YouTube title template"),
@@ -192,6 +196,8 @@ const REST: &[(&str, &str, &str, &str)] = &[
     ("DELETE", "/presenter/welcome/photos/{number}", "presenter_welcome_photo_reset", "Put a month's welcome photo (1-12, January-December) back to its default"),
     ("PUT", "/presenter/welcome/photos/{number}", "presenter_welcome_photo_set", "Replace a month's welcome photo (1-12, January-December) with an image (JPEG, PNG, WebP, up to 40 MB), cropped to 16:9; pass the image as `path` or `data`"),
     ("PUT", "/presenter/welcome/logo", "presenter_welcome_logo_set", "Replace the welcome screen's logo with a PNG or SVG (up to 5 MB); pass the image as `path` or `data`"),
+    ("PUT", "/presenter/welcome/logo-on-light", "presenter_welcome_logo_on_light_set", "Replace the logo's version for light backgrounds (light event images, the OBS caption bar) with a PNG or SVG (up to 5 MB); pass the image as `path` or `data`"),
+    ("DELETE", "/presenter/welcome/logo-on-light", "presenter_welcome_logo_on_light_remove", "Remove the logo's version for light backgrounds"),
     ("DELETE", "/presenter/welcome/logo", "presenter_welcome_logo_remove", "Remove the welcome screen's logo"),
     ("GET", "/keynote/status", "keynote.status", "Keynote status"),
     ("POST", "/keynote/open", "keynote.open", "Open a deck in Keynote"),
@@ -221,6 +227,7 @@ const EXCLUDED: &[(&str, &str, &str)] = &[
     ("GET", "/connectors/youtube/stream-key", "returns the live stream key, which would sit in the agent's transcript; use connectors_youtube_schedule or the push_youtube tools, which send it on without showing it"),
     ("GET", "/presenter/welcome/photos/{number}", "a JPEG, which an agent can't use"),
     ("GET", "/presenter/welcome/logo", "a PNG or SVG, which an agent can't use"),
+    ("GET", "/presenter/welcome/logo-on-light", "a PNG or SVG, which an agent can't use"),
     ("GET", "/presenter/welcome/preview/{number}", "an SVG picture of the slide, for the settings' preview"),
     ("GET", "/connectors/facebook/stream-key", "returns the live stream key, which would sit in the agent's transcript; use connectors_facebook_schedule, which sends it on without showing it"),
 ];
@@ -289,6 +296,8 @@ impl Tool {
         };
         let has = |words: &[&str]| label.split(['.', '_']).any(|token| words.contains(&token));
         let read_only = method == "GET"
+            // draws a picture and stores nothing
+            || label == "events_image_preview"
             || (method != "DELETE"
                 && has(&[
                     "list",
@@ -326,7 +335,12 @@ impl Tool {
                 || label.contains(".record.stop")
                 || label == "recorders.stop"
                 // the image it replaces is not kept
-                || matches!(label, "presenter_welcome_photo_set" | "presenter_welcome_logo_set")
+                || matches!(
+                    label,
+                    "presenter_welcome_photo_set"
+                        | "presenter_welcome_logo_set"
+                        | "presenter_welcome_logo_on_light_set"
+                )
                 // overwrites what the public sees on the video
                 || label == "recordings_youtube_update"
                 || label.ends_with("commands.send"));
@@ -1266,7 +1280,16 @@ async fn read_resource(
     }
 }
 
+/// Marks a picture in a tool's answer, which is text otherwise.
+const PICTURE: &str = "data:image/jpeg;base64,";
+
 fn text_result(text: String, is_error: bool) -> Value {
+    if let Some(data) = text.strip_prefix(PICTURE) {
+        return json!({
+            "content": [{ "type": "image", "data": data, "mimeType": "image/jpeg" }],
+            "isError": is_error,
+        });
+    }
     let text = redact::apply(&text).into_owned();
     json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
 }
@@ -1414,9 +1437,17 @@ async fn call_rest(
     }
     let Ok(response) = state.api.clone().oneshot(request).await;
     let status = response.status();
+    let is_picture = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|kind| kind == "image/jpeg");
     let Ok(bytes) = axum::body::to_bytes(response.into_body(), 16 * 1024 * 1024).await else {
         return ("Response too large".into(), true);
     };
+    if status.is_success() && is_picture {
+        let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        return (format!("{PICTURE}{data}"), false);
+    }
     let text = String::from_utf8_lossy(&bytes).into_owned();
     if status.is_success() {
         (if text.is_empty() { "{}".into() } else { text }, false)
@@ -1732,6 +1763,7 @@ mod tests {
             "media_programs_subtitles",
             "presenter_welcome_photo_set",
             "presenter_welcome_logo_set",
+            "presenter_welcome_logo_on_light_set",
             "recordings_youtube_update",
             "recordings_subtitles_add",
             "recordings_subtitles_from_transcript",

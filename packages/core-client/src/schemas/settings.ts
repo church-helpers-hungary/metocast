@@ -1,10 +1,19 @@
 import { z } from 'zod';
+import { ImageStyleSchema } from './event.js';
 
 export const TitleTemplateSchema = z.object({
   template: z.string(),
 });
 
 export type TitleTemplate = z.infer<typeof TitleTemplateSchema>;
+
+/** How events' images look by default, and whether YouTube gets them as thumbnails. */
+export const EventImageSettingsSchema = z.object({
+  sendToYoutube: z.boolean(),
+  style: ImageStyleSchema,
+});
+
+export type EventImageSettings = z.infer<typeof EventImageSettingsSchema>;
 
 export const SlideFolderSchema = z.object({
   path: z.string(),

@@ -153,7 +153,11 @@ pub const PROMPTS: &[Prompt] = &[
          4. Call `presentation_status`. If the event has a Bible reading, offer to load it with \
          `presenter_load_bible_reference` (`reference_type` is `textus` or `leckio`), and wait for \
          a yes.\n\
-         5. Call `recordings_untracked_list` and mention recordings not yet linked to an event.\n\
+         5. Call `events_image_get` and look at the event's image, which YouTube gets as the \
+         thumbnail. If it is too busy (a long title set small, a restless photo), show the plain \
+         style with `events_image_preview` and ask whether to switch; change `image_style` only \
+         after a yes.\n\
+         6. Call `recordings_untracked_list` and mention recordings not yet linked to an event.\n\
          Finish with a short checklist: what is ready, and what needs the operator.",
     ),
     (

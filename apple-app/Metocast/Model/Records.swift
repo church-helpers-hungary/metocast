@@ -324,6 +324,8 @@ enum ServerCode {
         case "credentials_required": String(localized: "Not set up")
         case "login_required", "not_authenticated": String(localized: "Not signed in")
         case "relogin_required": String(localized: "Sign-in expired")
+        case "event_image_not_ready":
+            String(localized: "The photo or font isn't downloaded yet. Save the event again later.")
         case "not_uploaded": String(localized: "This recording isn't on YouTube yet.")
         case "youtube_not_connected": String(localized: "YouTube isn't connected. Sign in under Settings → Connectors.")
         case "language_invalid": String(localized: "That isn't a language code.")

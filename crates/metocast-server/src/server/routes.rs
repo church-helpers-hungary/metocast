@@ -23,7 +23,7 @@ use crate::models::{
     activity::{self, CreateEventActivity},
     cron_job::{self, CreateCronJob, UpdateCronJob},
     event::{
-        CreateBibleReference, CreateEvent, SlideFolder, TitleTemplate, TitleTemplateEn,
+        CreateBibleReference, CreateEvent, ImageStyle, SlideFolder, TitleTemplate, TitleTemplateEn,
         UpdateEvent, fetch_event, fetch_event_summaries, find_current_event,
     },
     recording::{CreateRecording, FlagUploadRequest, Recording, RecordingUpload},
@@ -35,6 +35,7 @@ use crate::server::order;
 use crate::server::presenter::{self, BibleReferenceType, BibleVerseContent, PresenterState};
 use crate::server::websocket::{
     broadcast_event_changed, broadcast_untracked_removed, spawn_scheduling_tasks,
+    write_youtube_result,
 };
 use crate::server::{FACEBOOK_REDIRECT_URI, OAUTH_REDIRECT_URI};
 use metocast_core::automations::RecordButton;
@@ -1236,34 +1237,7 @@ pub async fn trigger_youtube_schedule(
     .await
     {
         Ok(result) => {
-            let write_result = async {
-                let mut tx = state.pool.begin().await?;
-                sqlx::query("SET LOCAL app.skip_sync_notify = 'true'")
-                    .execute(&mut *tx)
-                    .await?;
-                sqlx::query(
-                    r#"INSERT INTO event_connections (event_id, platform, external_id, stream_url, schedule_status)
-                       VALUES ($1, 'youtube', $2, $3, 'scheduled')
-                       ON CONFLICT (event_id, platform) DO UPDATE SET
-                           external_id     = EXCLUDED.external_id,
-                           stream_url      = EXCLUDED.stream_url,
-                           schedule_status = 'scheduled',
-                           updated_at      = NOW()"#,
-                )
-                .bind(event_id)
-                .bind(&result.broadcast_id)
-                .bind(&result.watch_url)
-                .execute(&mut *tx)
-                .await?;
-                sqlx::query("UPDATE events SET updated_at = NOW() WHERE id = $1")
-                    .bind(event_id)
-                    .execute(&mut *tx)
-                    .await?;
-                tx.commit().await?;
-                anyhow::Ok(())
-            }
-            .await;
-            if let Err(e) = write_result {
+            if let Err(e) = write_youtube_result(&state, event_id, &result).await {
                 tracing::error!("Failed to persist YouTube broadcast result: {e}");
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             }
@@ -1977,8 +1951,8 @@ pub async fn create_event(
 
         let event_id: Uuid = sqlx::query_scalar(
             r#"INSERT INTO events (title, computed_title, date_time, speaker, description, auto_upload_enabled,
-                                  title_en, computed_title_en)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                                  title_en, computed_title_en, youtube_image_enabled, image_style)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             RETURNING id"#,
         )
         .bind(&body.title)
@@ -1989,6 +1963,8 @@ pub async fn create_event(
         .bind(body.auto_upload_enabled.unwrap_or(false))
         .bind(body.title_en.unwrap_or_default())
         .bind(body.computed_title_en.unwrap_or_default())
+        .bind(body.youtube_image_enabled.unwrap_or(true))
+        .bind(body.image_style.unwrap_or_default().as_str())
         .fetch_one(&mut *tx)
         .await?;
 
@@ -2071,6 +2047,8 @@ pub async fn update_event(
                 auto_upload_enabled = $6,
                 title_en = COALESCE($8, title_en),
                 computed_title_en = COALESCE($9, computed_title_en),
+                youtube_image_enabled = COALESCE($10, youtube_image_enabled),
+                image_style = COALESCE($11, image_style),
                 updated_at = NOW()
             WHERE id = $7
             RETURNING id"#,
@@ -2084,6 +2062,8 @@ pub async fn update_event(
         .bind(id)
         .bind(body.title_en)
         .bind(body.computed_title_en)
+        .bind(body.youtube_image_enabled)
+        .bind(body.image_style.map(ImageStyle::as_str))
         .fetch_optional(&mut *tx)
         .await?;
 

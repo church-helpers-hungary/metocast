@@ -1,0 +1,25 @@
+meta {
+  name: Get Logo On Light
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/presenter/welcome/logo-on-light
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+docs {
+  The logo for light backgrounds. `PUT` takes a PNG or SVG file's bytes as the body.
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+}

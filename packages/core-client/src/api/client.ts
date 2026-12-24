@@ -79,16 +79,41 @@ export async function apiFetch<S extends z.ZodType>(
   return schema.parse(data) as z.infer<S>;
 }
 
-/** A non-JSON body, such as a transcript download, as text. */
-export async function apiFetchText(path: string): Promise<string> {
+async function apiFetchRaw(path: string, init: RequestInit = {}): Promise<Response> {
   const token = await waitForToken();
   const res = await fetchWhenServerUp(`${coreConfig().serverUrl}${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
+    ...init,
+    headers: { ...init.headers, Authorization: `Bearer ${token}` },
   });
   if (!res.ok) {
-    throw new ApiError(res.status, `API error ${res.status}: ${await res.text()}`);
+    const text = await res.text();
+    throw new ApiError(res.status, `API error ${res.status}: ${text}`, errorCode(text));
   }
-  return res.text();
+  return res;
+}
+
+/** A non-JSON body, such as a transcript download, as text. */
+export async function apiFetchText(path: string): Promise<string> {
+  return (await apiFetchRaw(path)).text();
+}
+
+/** A picture the core draws from `body`. */
+export async function apiFetchBlob(path: string, body: object): Promise<Blob> {
+  const res = await apiFetchRaw(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return res.blob();
+}
+
+/** Sends a file's bytes as they are. */
+export async function apiPutFile(path: string, file: Blob): Promise<void> {
+  await apiFetchRaw(path, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
 }
 
 /** Outcome of probing a core the UI is not yet configured against. */

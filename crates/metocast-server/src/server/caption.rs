@@ -1,24 +1,13 @@
 //! OBS Caption browser source handler.
 //!
-//! Provides two unauthenticated endpoints:
-//! - `GET /caption?...`       — returns HTML for OBS browser source
-//! - `GET /caption/logo`      — returns the SVG logo from caption-settings.json
+//! `GET /caption?...` returns the caption bar's HTML for an OBS browser source, without a token.
+//! Its logo, `GET /caption/logo`, is `welcome::get_logo_on_light`.
 
-use axum::{
-    extract::{Query, State},
-    http::{StatusCode, header},
-    response::{Html, IntoResponse},
-};
+use axum::{extract::Query, response::Html};
 use serde::Deserialize;
-
-use crate::server::AppState;
 
 #[derive(Deserialize)]
 pub struct CaptionQuery {
-    #[serde(rename = "type", default = "default_caption_type")]
-    caption_type: String,
-    #[serde(default)]
-    title: String,
     #[serde(default)]
     bold: String,
     #[serde(default)]
@@ -33,10 +22,6 @@ pub struct CaptionQuery {
     width: Option<u32>,
     #[serde(default)]
     height: Option<u32>,
-}
-
-fn default_caption_type() -> String {
-    "caption".to_string()
 }
 
 fn default_color() -> String {
@@ -60,25 +45,13 @@ fn html_escape(s: &str) -> String {
 }
 
 pub async fn caption_handler(Query(params): Query<CaptionQuery>) -> Html<String> {
-    // Resolution-based base dimensions
-    let (base_width, base_height) = match params.resolution.as_str() {
-        "4k" => (3840u32, 2160u32),
-        _ => (1920u32, 1080u32),
-    };
-
     // Calculate final dimensions
     let (width, height) = if let (Some(w), Some(h)) = (params.width, params.height) {
         (w, h)
-    } else if params.caption_type == "full" || params.caption_type == "preview" {
-        (base_width, base_height)
+    } else if params.resolution == "4k" {
+        (3840, 300)
     } else {
-        // Caption bar: 150px at 1080p, 300px at 4K
-        let caption_height = if params.resolution == "4k" {
-            300u32
-        } else {
-            150u32
-        };
-        (base_width, caption_height)
+        (1920, 150)
     };
 
     let text_color = match params.color.as_str() {
@@ -91,189 +64,50 @@ pub async fn caption_handler(Query(params): Query<CaptionQuery>) -> Html<String>
     // Scale factor: 1 for 1080p, 2 for 4K
     let scale: u32 = if params.resolution == "4k" { 2 } else { 1 };
 
-    let html = if params.caption_type == "full" || params.caption_type == "preview" {
-        // Preview / full-screen layout
-        let title_html = if !params.title.is_empty() {
-            format!(
-                r#"<h1 class="title" id="title">{}</h1>"#,
-                html_escape(&params.title)
-            )
-        } else {
-            String::new()
-        };
+    let logo_visibility_class = if show_logo {
+        "logo-visibility--visible"
+    } else {
+        "logo-visibility--hidden"
+    };
 
-        let service_info = {
-            let mut parts: Vec<String> = Vec::new();
-            if !params.bold.is_empty() {
-                parts.push(format!(
-                    r#"<span class="caption" id="text-bold">{}</span>"#,
-                    html_escape(&params.bold)
-                ));
-            }
-            if !params.bold.is_empty() && !params.light.is_empty() {
-                parts.push(r#"<span class="caption" id="text-divider"></span>"#.to_string());
-            }
-            if !params.light.is_empty() {
-                parts.push(format!(
-                    r#"<span class="caption" id="text-light">{}</span>"#,
-                    html_escape(&params.light)
-                ));
-            }
-            parts.join("")
-        };
+    let logo_html = if show_logo {
+        r#"<img id="logo" src="/caption/logo" alt="Logo">"#
+    } else {
+        ""
+    };
 
-        let logo_html = if show_logo {
-            r#"<div class="logo"><img src="/caption/logo" alt="Logo"></div>"#.to_string()
-        } else {
-            String::new()
-        };
-
-        let title_size = 200 * scale;
-        let title_margin = 50 * scale;
-        let dot_size = 15 * scale;
-        let dot_margin = 16 * scale;
-        let logo_width = 300 * scale;
-
+    let bold_html = if !params.bold.is_empty() {
         format!(
-            r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OBS Caption</title>
-    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;600&display=swap" rel="stylesheet">
-    <style>
-        :root {{
-            --text-color: {text_color};
-        }}
-
-        html, body {{
-            height: 100%;
-        }}
-
-        body {{
-            font-family: 'Oswald', sans-serif;
-            display: flex;
-            flex-wrap: wrap;
-            margin: 0;
-            padding-left: 8%;
-            padding-bottom: 15%;
-            align-items: center;
-            box-sizing: border-box;
-            width: {width}px;
-            height: {height}px;
-            overflow: hidden;
-        }}
-
-        .title {{
-            font-weight: 600;
-            font-size: {title_size}px;
-            line-height: 1.2;
-            margin: 0 0 {title_margin}px;
-            flex: 0 0 100%;
-            max-width: 100%;
-            color: var(--text-color);
-        }}
-
-        .text {{
-            display: flex;
-            align-items: center;
-            flex: 0 0 100%;
-            max-width: 100%;
-            flex-wrap: wrap;
-        }}
-
-        .caption {{
-            font-size: 26.667vh;
-            text-transform: uppercase;
-            color: var(--text-color);
-        }}
-
-        #text-divider {{
-            display: inline-block;
-            width: {dot_size}px;
-            height: {dot_size}px;
-            margin: 0 {dot_margin}px;
-            background-color: var(--text-color);
-            border-radius: {dot_size}px;
-        }}
-
-        #text-bold {{
-            font-weight: 600;
-        }}
-
-        #text-light {{
-            font-weight: 300;
-        }}
-
-        .logo {{
-            position: absolute;
-            left: 8%;
-            bottom: 5%;
-            width: {logo_width}px;
-        }}
-
-        .logo img {{
-            width: 100%;
-            height: auto;
-        }}
-    </style>
-</head>
-<body>
-    {title_html}
-    <div class="text">
-        {service_info}
-    </div>
-    {logo_html}
-</body>
-</html>"#
+            r#"<span class="caption" id="text-bold">{}</span>"#,
+            html_escape(&params.bold)
         )
     } else {
-        // Caption bar layout
-        let logo_visibility_class = if show_logo {
-            "logo-visibility--visible"
-        } else {
-            "logo-visibility--hidden"
-        };
+        String::new()
+    };
 
-        let logo_html = if show_logo {
-            r#"<img id="logo" src="/caption/logo" alt="Logo">"#
-        } else {
-            ""
-        };
+    let divider_html = if !params.bold.is_empty() && !params.light.is_empty() {
+        r#"<span class="caption" id="text-divider"></span>"#.to_string()
+    } else {
+        String::new()
+    };
 
-        let bold_html = if !params.bold.is_empty() {
-            format!(
-                r#"<span class="caption" id="text-bold">{}</span>"#,
-                html_escape(&params.bold)
-            )
-        } else {
-            String::new()
-        };
-
-        let divider_html = if !params.bold.is_empty() && !params.light.is_empty() {
-            r#"<span class="caption" id="text-divider"></span>"#.to_string()
-        } else {
-            String::new()
-        };
-
-        let light_html = if !params.light.is_empty() {
-            format!(
-                r#"<span class="caption" id="text-light">{}</span>"#,
-                html_escape(&params.light)
-            )
-        } else {
-            String::new()
-        };
-
-        let padding_y = 2 * scale;
-        let padding_x = 3 * scale;
-        let divider_border = 5 * scale;
-        let bar_dot_size = 15 * scale;
-        let bar_dot_margin = 16 * scale;
-
+    let light_html = if !params.light.is_empty() {
         format!(
-            r#"<!DOCTYPE html>
+            r#"<span class="caption" id="text-light">{}</span>"#,
+            html_escape(&params.light)
+        )
+    } else {
+        String::new()
+    };
+
+    let padding_y = 2 * scale;
+    let padding_x = 3 * scale;
+    let divider_border = 5 * scale;
+    let bar_dot_size = 15 * scale;
+    let bar_dot_margin = 16 * scale;
+
+    Html(format!(
+        r#"<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -360,32 +194,5 @@ pub async fn caption_handler(Query(params): Query<CaptionQuery>) -> Html<String>
     </div>
 </body>
 </html>"#
-        )
-    };
-
-    Html(html)
-}
-
-pub async fn caption_logo_handler(State(state): State<AppState>) -> impl IntoResponse {
-    let svg = state
-        .host
-        .as_ref()
-        .and_then(|host| host.caption_logo().ok().flatten())
-        .unwrap_or_default();
-
-    if svg.is_empty() {
-        return (
-            StatusCode::NOT_FOUND,
-            [(header::CONTENT_TYPE, "text/plain")],
-            "No logo configured".to_string(),
-        )
-            .into_response();
-    }
-
-    (
-        StatusCode::OK,
-        [(header::CONTENT_TYPE, "image/svg+xml")],
-        svg,
-    )
-        .into_response()
+    ))
 }

@@ -46,6 +46,8 @@ pub struct CoreOptions {
     pub oauth_states: Arc<RwLock<HashMap<String, (String, Instant)>>>,
     /// Legacy desktop-store configs to import into `app_settings` on first boot.
     pub seed_configs: Vec<(String, serde_json::Value)>,
+    /// The SVG logo the desktop app kept for the OBS caption, taken over once.
+    pub seed_caption_logo: Option<String>,
     #[cfg(target_os = "macos")]
     pub keynote_connector: Arc<crate::connectors::keynote::KeynoteConnector>,
 }
@@ -75,6 +77,7 @@ impl CoreOptions {
             facebook_config: Arc::new(RwLock::new(FacebookConfig::default())),
             oauth_states: Arc::new(RwLock::new(HashMap::new())),
             seed_configs: Vec::new(),
+            seed_caption_logo: None,
             #[cfg(target_os = "macos")]
             keynote_connector: Arc::new(crate::connectors::keynote::KeynoteConnector::new()),
         }
@@ -153,6 +156,9 @@ async fn run(
     // One-time import of configs the desktop app used to keep in its Tauri store.
     for (key, value) in &options.seed_configs {
         database::settings::seed_json(&pool, key, value).await?;
+    }
+    if let Some(svg) = &options.seed_caption_logo {
+        crate::server::welcome::import_caption_logo(&pool, svg).await?;
     }
 
     // Connector configs live in `app_settings` so headless runs read the same

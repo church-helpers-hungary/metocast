@@ -146,6 +146,9 @@ pub struct WelcomeSettings {
     pub language: String,
     #[serde(skip_deserializing)]
     pub has_logo: bool,
+    /// Whether the logo's version for light backgrounds, for the OBS caption bar, was uploaded.
+    #[serde(default, skip_deserializing)]
+    pub has_logo_on_light: bool,
     /// Which photos (1–12) were replaced, so a client can offer to reset them.
     #[serde(skip_deserializing)]
     pub replaced_photos: Vec<u32>,
@@ -159,6 +162,7 @@ impl Default for WelcomeSettings {
             church_name: String::new(),
             language: "hu".to_string(),
             has_logo: false,
+            has_logo_on_light: false,
             replaced_photos: Vec::new(),
         }
     }

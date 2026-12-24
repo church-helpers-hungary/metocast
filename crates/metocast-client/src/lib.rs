@@ -8,8 +8,9 @@ use metocast_core::{
     automations::{Automation, AutomationDraft, AutomationList, AutomationRun},
     connectors::ConnectorStatus,
     events::{
-        BiblePassage, CreateEvent, Event, EventOrder, EventSummary, OrderItem, SlideFolder,
-        TitleTemplate, TitleTemplateEn, TranslateTitle, TranslatedTitle, UpdateEvent,
+        BiblePassage, CreateEvent, Event, EventImage, EventImageSettings, EventOrder, EventSummary,
+        OrderItem, SlideFolder, TitleTemplate, TitleTemplateEn, TranslateTitle, TranslatedTitle,
+        UpdateEvent,
     },
     media::{
         AudioProbe, AudioProbeRequest, AudioRequest, MediaProbe, NudgeRequest, PreviewFrame,
@@ -131,6 +132,7 @@ pub enum ClientError {
 pub struct ServerSettings {
     pub title_template: String,
     pub title_template_en: String,
+    pub event_images: EventImageSettings,
     pub slide_folder: String,
     pub song_slide_folder: String,
 }
@@ -393,6 +395,29 @@ impl MetocastClient {
         self.get_json("api/settings/title-template-en").await
     }
 
+    /// The image an event with these fields would have: a JPEG `width` pixels wide, or the SVG.
+    pub async fn event_image(
+        &self,
+        image: &EventImage,
+        width: u32,
+        svg: bool,
+    ) -> Result<Vec<u8>, ClientError> {
+        let format = if svg { "svg" } else { "jpeg" };
+        let mut url = self.config.endpoint("api/events/image")?;
+        url.query_pairs_mut()
+            .append_pair("format", format)
+            .append_pair("width", &width.to_string());
+        let response = self
+            .response(
+                self.http
+                    .post(url)
+                    .bearer_auth(self.config.token.expose())
+                    .json(image),
+            )
+            .await?;
+        Ok(response.bytes().await?.to_vec())
+    }
+
     /// An English title for a Hungarian sermon title, from the server's OpenAI key.
     pub async fn translate_title(&self, title: &str) -> Result<String, ClientError> {
         let url = self.config.endpoint("api/events/translate-title")?;
@@ -407,11 +432,13 @@ impl MetocastClient {
     pub async fn server_settings(&self) -> Result<ServerSettings, ClientError> {
         let template: TitleTemplate = self.get_json("api/settings/title-template").await?;
         let template_en = self.title_template_en().await?;
+        let event_images = self.get_json("api/settings/event-image").await?;
         let slides: SlideFolder = self.get_json("api/settings/slide-folder").await?;
         let songs: SlideFolder = self.get_json("api/settings/song-slide-folder").await?;
         Ok(ServerSettings {
             title_template: template.template,
             title_template_en: template_en.template,
+            event_images,
             slide_folder: slides.path,
             song_slide_folder: songs.path,
         })
@@ -445,6 +472,8 @@ impl MetocastClient {
             },
         )
         .await?;
+        self.put_json("api/settings/event-image", &settings.event_images)
+            .await?;
         self.put_json(
             "api/settings/slide-folder",
             &SlideFolder {
@@ -1037,6 +1066,16 @@ impl MetocastClient {
 
     pub async fn remove_welcome_logo(&self) -> Result<(), ClientError> {
         self.delete("api/presenter/welcome/logo").await
+    }
+
+    /// Sets the logo's version for light backgrounds from a PNG or SVG file's bytes.
+    pub async fn set_logo_on_light(&self, bytes: Vec<u8>) -> Result<(), ClientError> {
+        self.put_bytes("api/presenter/welcome/logo-on-light", bytes)
+            .await
+    }
+
+    pub async fn remove_logo_on_light(&self) -> Result<(), ClientError> {
+        self.delete("api/presenter/welcome/logo-on-light").await
     }
 
     async fn put_bytes(&self, path: &str, bytes: Vec<u8>) -> Result<(), ClientError> {

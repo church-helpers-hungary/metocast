@@ -8,13 +8,17 @@
     Row,
     Field,
     Button,
+    Select,
     TextIcon,
+    ToggleRow,
   } from '@metocast/design-system';
   import {
     getTitleTemplate,
     setTitleTemplate,
     getTitleTemplateEn,
     setTitleTemplateEn,
+    getEventImageSettings,
+    setEventImageSettings,
     getSlideFolder,
     setSlideFolder,
     renderTitle,
@@ -24,10 +28,13 @@
     DEFAULT_TITLE_TEMPLATE_EN,
     TITLE_VARIABLES,
   } from '@metocast/core-client';
+  import { ImageStyleSchema } from '@metocast/core-client/schemas/event';
+  import type { ImageStyle } from '@metocast/core-client/schemas/event';
   import { appMode } from '$lib/core';
   import { pushToast } from '$lib/notifications.svelte';
   import NotifBell from '$lib/NotifBell.svelte';
   import TitlePreview from '$lib/TitlePreview.svelte';
+  import EventImagePreview from '$lib/EventImagePreview.svelte';
 
   const TITLE_LIMIT = 100;
 
@@ -35,6 +42,16 @@
   let templateSaving = $state(false);
   let templateEn = $state(DEFAULT_TITLE_TEMPLATE_EN);
   let templateEnSaving = $state(false);
+  let imageStyle = $state<ImageStyle>('default');
+  let sendImages = $state(true);
+  /** Saving is off until the stored settings are here, so it can't replace them unseen. */
+  let imagesReady = $state(false);
+  const imageStyles = $derived(
+    ImageStyleSchema.options.map((value) => ({
+      value,
+      label: $_(`eventImage.styles.${value === 'default' ? 'settingsDefault' : value}`),
+    })),
+  );
   let folder = $state('');
   let folderDraft = $state('');
   let folderSaving = $state(false);
@@ -74,6 +91,8 @@
     ),
   );
 
+  const sampleDate = new Date().toISOString();
+
   function toast(title: string, tone: 'ok' | 'error', body?: string) {
     pushToast({ kind: $_('screens.eventSettings.title'), source: 'Core', title, tone, body });
   }
@@ -100,6 +119,18 @@
       toast($_('eventSettings.saveFailed'), 'error', String(e));
     } finally {
       templateEnSaving = false;
+    }
+  }
+
+  async function saveImages() {
+    imagesReady = false;
+    try {
+      await setEventImageSettings({ sendToYoutube: sendImages, style: imageStyle });
+      toast($_('eventImage.saved'), 'ok');
+    } catch (e) {
+      toast($_('eventSettings.saveFailed'), 'error', String(e));
+    } finally {
+      imagesReady = true;
     }
   }
 
@@ -131,6 +162,13 @@
   }
 
   onMount(async () => {
+    getEventImageSettings()
+      .then((stored) => {
+        imageStyle = stored.style;
+        sendImages = stored.sendToYoutube;
+        imagesReady = true;
+      })
+      .catch((e) => toast($_('common.errorTitle'), 'error', String(e)));
     template = (await getTitleTemplate().catch(() => null))?.template || DEFAULT_TITLE_TEMPLATE;
     templateEn =
       (await getTitleTemplateEn().catch(() => null))?.template || DEFAULT_TITLE_TEMPLATE_EN;
@@ -270,6 +308,40 @@
       </div>
     </form>
   </List>
+
+  <SectionLabel hint={$_('eventImage.hint')}>{$_('eventImage.section')}</SectionLabel>
+  <List>
+    <form
+      class="draft image"
+      onsubmit={(e) => {
+        e.preventDefault();
+        void saveImages();
+      }}
+    >
+      <EventImagePreview
+        image={{
+          title: $_('eventImage.sampleTitle'),
+          speaker: $_('settings.template.sampleSpeaker'),
+          dateTime: sampleDate,
+          textus: 'Jn 6,35–51',
+          leckio: '2Móz 16,1–15',
+          // The picture must show the choice made here, not the one still stored.
+          style: imageStyle === 'default' ? 'panel-dark' : imageStyle,
+        }}
+      />
+      <Select options={imageStyles} bind:value={imageStyle} label={$_('eventImage.style')} />
+      <ToggleRow
+        label={$_('eventImage.send')}
+        sub={$_('eventImage.sendAllHint')}
+        bind:checked={sendImages}
+      />
+      <div class="template-actions">
+        <Button type="submit" variant="primary" compact disabled={!imagesReady}>
+          {$_('eventImage.save')}
+        </Button>
+      </div>
+    </form>
+  </List>
 </div>
 
 <style>
@@ -281,6 +353,9 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
+  }
+  .image {
+    max-width: 640px;
   }
   .template-vars {
     margin: 0;

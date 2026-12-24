@@ -1,0 +1,37 @@
+meta {
+  name: Preview Event Image
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/api/events/image
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+body:json {
+  {
+    "title": "Az élet kenyere",
+    "speaker": "Minta Péter",
+    "dateTime": "2027-07-11T08:00:00Z",
+    "textus": "János 6,35–51",
+    "leckio": "2Mózes 16,1–15",
+    "style": "panel-dark"
+  }
+}
+
+docs {
+  Draws the image without saving anything. `style`: `default`, `panel-dark`, `panel-light`,
+  `plain-light` or `plain-dark`. Takes the same `format` and `width` as Get Event Image.
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+}
