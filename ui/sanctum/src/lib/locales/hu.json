@@ -1028,7 +1028,14 @@
     "shows": "Kivetítés",
     "showsNothing": "Semmi",
     "addBible": "Ige hozzáadása",
-    "stepReference": "A(z) {n}. lépés igehelye"
+    "stepReference": "A(z) {n}. lépés igehelye",
+    "startsAt": "Kezdés",
+    "startsFirst": "Első dia",
+    "startsLast": "Utolsó dia",
+    "startsNumber": "Dia száma",
+    "stepStartSlide": "A(z) {n}. lépés kezdő diája",
+    "fromLast": "az utolsó diától",
+    "fromSlide": "a(z) {n}. diától"
   },
   "mcp": {
     "title": "AI ügynökök (MCP)",

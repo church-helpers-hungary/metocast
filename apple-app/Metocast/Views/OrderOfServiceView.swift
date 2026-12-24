@@ -1,6 +1,27 @@
 import SwiftUI
 import Metocast
 
+/// Where a song's deck opens: its first slide, the last one with text (-1), or a given slide.
+private enum SongStart {
+    case first, last, number
+
+    init(_ slide: Int32?) {
+        self = slide == nil ? .first : slide == -1 ? .last : .number
+    }
+
+    var slide: Int32? {
+        switch self {
+        case .first: nil
+        case .last: -1
+        case .number: 2
+        }
+    }
+}
+
+private extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
+}
+
 extension OrderItemRecord {
     var icon: String {
         switch kind {
@@ -21,10 +42,21 @@ extension OrderItemRecord {
         notes.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
+    /// Where a song's deck opens, when it isn't the first slide.
+    private var startDetail: String? {
+        switch SongStart(startSlide) {
+        case .first: nil
+        case .last: String(localized: "from the last slide")
+        case .number: String(localized: "from slide \(Int(startSlide ?? 1))")
+        }
+    }
+
     /// What the step shows, under its title: the deck, or which reading.
     var detail: String? {
         switch kind {
-        case .song: deckPath.map { URL(filePath: $0).deletingPathExtension().lastPathComponent }
+        case .song:
+            [deckPath.map { URL(filePath: $0).deletingPathExtension().lastPathComponent }, startDetail]
+                .compactMap(\.self).joined(separator: " · ").nonEmpty
         case .bible: bibleType == nil ? reference : bibleType == "textus" ? "Textus" : "Lekció"
         case .block: nil
         case .announcements: bullets.isEmpty ? String(localized: "No announcements yet") : String(localized: "\(bullets.count) announcements")
@@ -340,6 +372,7 @@ private struct StepFields: View {
     /// What looking the reference up found: nil before the first try.
     @State private var lookup: Result<Int, Error>?
     @State private var isLookingUp = false
+    @State private var slideNumber = ""
 
     private enum Field { case title, notes }
 
@@ -357,6 +390,23 @@ private struct StepFields: View {
                     Text("Announcements").tag(OrderItemKind.announcements)
                 }
                 .pickerStyle(.segmented)
+            }
+            if item.kind == .song {
+                Picker("Starts at", selection: Binding(get: { SongStart(item.startSlide) }, set: { item.startSlide = $0.slide })) {
+                    Text("First Slide").tag(SongStart.first)
+                    Text("Last Slide").tag(SongStart.last)
+                    Text("Slide Number").tag(SongStart.number)
+                }
+                .pickerStyle(.segmented)
+                if SongStart(item.startSlide) == .number {
+                    // Text, not a number format: that writes back only on Return, after Done has saved.
+                    // Half-typed text ("", "-", "0") leaves the last whole number in place.
+                    TextField("Slide Number", text: $slideNumber)
+                        .onAppear { slideNumber = item.startSlide.map { String($0) } ?? "" }
+                        .onChange(of: slideNumber) {
+                            if let slide = Int32(slideNumber.trimmingCharacters(in: .whitespaces)), slide != 0 { item.startSlide = slide }
+                        }
+                }
             }
             // A reading of its own; the event's Lekció and Textus are set on the event instead.
             if item.kind == .bible, item.bibleType == nil {

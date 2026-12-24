@@ -13,6 +13,7 @@ interface OrderItem {
   deckPath: string | null;
   bibleType: string | null;
   notes: string;
+  startSlide: number | null;
 }
 
 const isLive = !!process.env.TAURI_TEST_TOKEN;
@@ -50,6 +51,8 @@ describe.skipIf(!isLive)('Order of Service REST API', () => {
     expect(
       template.body.items.filter((item) => item.kind === 'song').map((item) => item.deckPath),
     ).toEqual([null, null, null, null, null]);
+    // The verse after the blessing opens at its deck's last slide with text.
+    expect(template.body.items.at(-1)?.startSlide).toBe(-1);
 
     const saved = await apiClient.put<{ items: OrderItem[] }>(`/api/events/${eventId}/order`, {
       items: [
@@ -67,6 +70,32 @@ describe.skipIf(!isLive)('Order of Service REST API', () => {
       items: [second, first],
     });
     expect(reordered.body.items.map((item) => item.id)).toEqual([second?.id, first?.id]);
+  });
+
+  it('stores the slide a song starts at, and refuses slide 0', async () => {
+    const put = (startSlide: number) =>
+      apiClient.put<{ items: OrderItem[] }>(`/api/events/${eventId}/order`, {
+        items: [
+          { kind: 'song', title: 'Záró énekvers', startSlide },
+          { kind: 'block', title: 'Áldás', startSlide },
+        ],
+      });
+    const saved = await put(-1);
+    expect(saved.status).toBe(200);
+    // Only a song opens a deck, so only a song keeps it.
+    expect(saved.body.items.map((item) => item.startSlide)).toEqual([-1, null]);
+    expect((await put(0)).status).toBe(400);
+
+    // An app from before start slides sends the step without the field: it is kept, not cleared.
+    const id = saved.body.items[0]?.id;
+    const edit = async (step: object) => {
+      const { body } = await apiClient.put<{ items: OrderItem[] }>(`/api/events/${eventId}/order`, {
+        items: [{ id, kind: 'song', title: 'Átnevezve', ...step }],
+      });
+      return body.items[0]?.startSlide;
+    };
+    expect(await edit({})).toBe(-1);
+    expect(await edit({ startSlide: null })).toBeNull();
   });
 
   it('takes a song with no deck, but not one with neither title nor deck', async () => {
