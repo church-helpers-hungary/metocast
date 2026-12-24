@@ -64,6 +64,8 @@ struct ConnectorFormView: View {
     @State private var isChoosingFolder = false
     @State private var folderKey = ""
     @State private var cleared: Set<String> = []
+    /// The secret fields show what they hold, so it can be read and copied.
+    @State private var showsSecrets = false
     @State private var isLoading = true
     @State private var isSaving = false
     @State private var failure: String?
@@ -95,6 +97,15 @@ struct ConnectorFormView: View {
 
     private var signsIn: Bool { ConnectorInfo(id: connector).signsIn }
 
+    /// Only the Mac that runs the server can read stored secrets back.
+    private var canShowSecrets: Bool {
+        #if os(macOS)
+        model.mode == .server && fields.contains { $0.kind == .secret }
+        #else
+        false
+        #endif
+    }
+
     private var isDirty: Bool { values != loaded || !cleared.isEmpty }
 
     var body: some View {
@@ -119,7 +130,7 @@ struct ConnectorFormView: View {
                     row(field)
                 }
             } footer: {
-                if fields.contains(where: { $0.kind == .secret }) {
+                if !canShowSecrets, fields.contains(where: { $0.kind == .secret }) {
                     Text("Saved passwords and keys stay on the server and are never shown again.")
                 }
             }
@@ -168,9 +179,13 @@ struct ConnectorFormView: View {
                 }
             }
             #if os(macOS)
-            if model.mode == .server, fields.contains(where: { $0.kind == .secret }) {
+            if canShowSecrets {
                 Section {
-                    Button("Show Stored Secrets", systemImage: "eye") { Task { await reveal() } }
+                    if showsSecrets {
+                        Button("Hide Secrets", systemImage: "eye.slash") { showsSecrets = false }
+                    } else {
+                        Button("Show Stored Secrets", systemImage: "eye") { Task { await reveal() } }
+                    }
                 } footer: {
                     Text("Only this Mac can read back what it stored.")
                 }
@@ -288,10 +303,19 @@ struct ConnectorFormView: View {
         case .secret:
             VStack(alignment: .leading, spacing: 4) {
                 LabeledContent(label) {
-                    SecureField(label, text: binding(field.key), prompt: Text(field.isSet && !cleared.contains(field.key) ? "Stored" : "None"))
-                        .multilineTextAlignment(.trailing)
-                        .labelsHidden()
-                        .accessibilityValue(field.isSet && !cleared.contains(field.key) ? "Stored" : "Not set")
+                    let isStored = field.isSet && !cleared.contains(field.key)
+                    // A secure field can be neither read nor copied from.
+                    if showsSecrets, !Redaction.isOn {
+                        TextField(label, text: binding(field.key), prompt: Text(isStored ? "Stored" : "None"))
+                            .multilineTextAlignment(.trailing)
+                            .labelsHidden()
+                            .autocorrectionDisabled()
+                    } else {
+                        SecureField(label, text: binding(field.key), prompt: Text(isStored ? "Stored" : "None"))
+                            .multilineTextAlignment(.trailing)
+                            .labelsHidden()
+                            .accessibilityValue(isStored ? "Stored" : "Not set")
+                    }
                 }
                 if field.isSet, values[field.key].orEmpty.isEmpty {
                     Button(cleared.contains(field.key) ? "Keep Stored \(label)" : "Forget Stored \(label)") {
@@ -315,6 +339,7 @@ struct ConnectorFormView: View {
             values = Dictionary(uniqueKeysWithValues: fields.map { ($0.key, $0.value) })
             loaded = values
             cleared = []
+            showsSecrets = false
             failure = nil
         } catch {
             failure = error.metocastMessage
@@ -371,9 +396,14 @@ struct ConnectorFormView: View {
     /// token and a request from this Mac itself.
     private func reveal() async {
         do {
-            for field in try await session.connectorSecrets(connector, adminToken: model.server.adminToken) {
+            for field in try await session.connectorSecrets(connector, adminToken: model.server.adminToken)
+            // Keeps a new secret that was typed but not saved yet.
+            where values[field.key].orEmpty.isEmpty {
                 values[field.key] = field.value
+                // Looking at a secret is not a change to save.
+                loaded[field.key] = field.value
             }
+            showsSecrets = true
             failure = nil
         } catch {
             failure = error.metocastMessage
