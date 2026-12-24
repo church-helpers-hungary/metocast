@@ -1028,7 +1028,14 @@
     "shows": "Shows",
     "showsNothing": "Nothing",
     "addBible": "Add Bible reading",
-    "stepReference": "Bible reference of step {n}"
+    "stepReference": "Bible reference of step {n}",
+    "startsAt": "Starts at",
+    "startsFirst": "First slide",
+    "startsLast": "Last slide",
+    "startsNumber": "Slide number",
+    "stepStartSlide": "Slide that step {n} starts at",
+    "fromLast": "from the last slide",
+    "fromSlide": "from slide {n}"
   },
   "mcp": {
     "title": "AI Agents (MCP)",

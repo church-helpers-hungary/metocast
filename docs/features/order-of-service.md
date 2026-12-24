@@ -5,7 +5,8 @@ them. Each step is one of five kinds:
 
 - **Song**: a deck from the slide library. The hymn number goes in the title and the verses in the
   notes, e.g. _Ó, hála az Úrnak (47)_ with _2. vers – közben kollekta_. A song can also have no
-  deck, such as a closing verse sung without slides.
+  deck, such as a closing verse sung without slides. A song can
+  [start at a slide other than the first](#start-a-song-at-its-last-verse).
 - **Bible reading**: the event's own _Lekció_ or _Textus_, or a passage of its own (**Add →
   Bible…**, then type the reference and pick the translation). The verses are stored, on the event
   or with the step when the list is saved, so showing them needs no network. A reference that
@@ -53,7 +54,7 @@ Every new event starts with these steps, whichever app or tool created it:
 8. Song 4
 9. Hirdetések
 10. Áldás
-11. Song 4 last part
+11. Song 4 last part (starts at its last slide)
 
 The songs are placeholders with no deck: pick one from the slide library and the step takes the
 deck and its name. Lekció and Textus are the event's readings, and each shows its reference once it
@@ -67,6 +68,27 @@ list has no step for it, the server adds one: the Lekció just before the Textus
 after the Lekció, otherwise at the end. A reading saved again unchanged adds nothing, so a reading
 step you deleted stays deleted until the reading itself changes. Clearing a reading leaves its
 step in the list.
+
+## Start a song at its last verse
+
+The closing song is often split: most of it is sung before the announcements, and only its last
+verse after the _Áldás_. Add the same deck twice and let the second step start at the last slide:
+showing that step puts the last verse on screen at once, in the web presenter and in Keynote.
+
+Edit the song step (double-tap it, or its pencil) and pick **Starts at**:
+
+- **First slide**: the default.
+- **Last slide**: the last slide with text. Most song decks close with a blank slide, which is not
+  counted.
+- **Slide number**: that slide, or the deck's last one if the deck is shorter. A negative number
+  counts back from the last slide with text, so -2 is the one before it.
+
+Over REST and MCP it is the step's `startSlide`: absent or `null` for the first slide, `-1` for the
+last, or a number; `0` is refused. An agent sets it with `events_order_set`: read the list with
+`events_order_get`, set `startSlide` on the song and send the whole list back.
+
+"Last" goes by text. In a deck whose slides are only pictures, and in a `.key` file (counted from
+its very last slide, blank or not), give the slide number instead.
 
 ## Use it
 

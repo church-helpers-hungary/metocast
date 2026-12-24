@@ -3,6 +3,10 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { apiClient } from '../helpers/client.js';
 import { WsTestClient } from '../helpers/ws-client.js';
 
 const isLive = !!process.env.TAURI_TEST_TOKEN;
@@ -90,5 +94,80 @@ describe.skipIf(!isLive)('Presenter WebSocket Commands', () => {
     ws.send({ type: 'presenter.next' });
     const msg = await ws.command({ type: 'presenter.status' }, 'presenter.state');
     expect((msg['state'] as { loaded: boolean }).loaded).toBe(false);
+  });
+});
+
+// Turning the web presenter on stops the slideshow in this Mac's own Keynote, so on a Mac this runs
+// only with a stand-in `osascript` first in PATH, which E2E_OSASCRIPT_STUBBED=1 vouches for.
+const drivesKeynote = process.platform === 'darwin' && process.env.E2E_OSASCRIPT_STUBBED !== '1';
+
+describe.skipIf(!isLive || drivesKeynote)('Order of Service start slide', () => {
+  let ws: WsTestClient;
+  let folder = '';
+  let eventId = '';
+
+  beforeAll(async () => {
+    ws = new WsTestClient();
+    await ws.waitForConnect();
+    folder = mkdtempSync(join(tmpdir(), 'metocast-start-slide-'));
+  });
+
+  afterAll(async () => {
+    ws.send({ type: 'presenter.unload' });
+    await apiClient.put('/api/settings/song-slide-folder', { path: '' });
+    if (eventId) await apiClient.delete(`/api/events/${eventId}`);
+    rmSync(folder, { recursive: true, force: true });
+    ws.close();
+  });
+
+  it('opens a song at the slide its step names, not counting the blank closing slide', async () => {
+    ws.discard();
+    const settings = await ws.command(
+      { type: 'presentation.set_use_web_presenter', enabled: true },
+      'presentation.settings',
+    );
+    expect(settings['useWebPresenter']).toBe(true);
+    await apiClient.put('/api/settings/song-slide-folder', { path: folder });
+    const deck = await apiClient.post<{ filePath: string; slideCount: number }>('/api/ppt/song', {
+      title: 'Záróének',
+      lyrics: 'Első vers\n\nMásodik vers\n\nUtolsó vers',
+    });
+    // The title, three verses and the blank closing slide.
+    expect(deck.body.slideCount).toBe(5);
+
+    const event = await apiClient.post<{ id: string }>('/api/events', {
+      title: 'E2E start slide',
+      date_time: new Date(Date.now() + 86400000).toISOString(),
+    });
+    eventId = event.body.id;
+    const starts = [
+      [null, 1],
+      [3, 3],
+      [-1, 4],
+      [-2, 3],
+      [99, 5],
+    ] as const;
+    const order = await apiClient.put<{ items: { id: string }[] }>(`/api/events/${eventId}/order`, {
+      items: starts.map(([startSlide]) => ({
+        kind: 'song',
+        title: 'Záróének',
+        deckPath: deck.body.filePath,
+        startSlide,
+      })),
+    });
+    expect(order.status).toBe(200);
+
+    for (const [index, [start, slide]] of starts.entries()) {
+      ws.discard();
+      await ws.command(
+        { type: 'order.go', event_id: eventId, item_id: order.body.items[index]?.id },
+        'ok',
+      );
+      // The first state sent already has the slide, so the screen never flashes the first one.
+      const shown = await ws.waitForMessage('presenter.state');
+      expect((shown['state'] as { currentSlide: number }).currentSlide, `start ${start}`).toBe(
+        slide,
+      );
+    }
   });
 });

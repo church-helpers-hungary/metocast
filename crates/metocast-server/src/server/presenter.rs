@@ -494,6 +494,24 @@ fn check_message_size(state: &PresenterState) -> Result<(), String> {
     Ok(())
 }
 
+/// The number of the slide `start` names in a deck: 1 is the first, -1 the last one with text,
+/// since most song decks close with a blank slide. Out of range stops at the nearest end.
+// ponytail: goes by text, so a picture-only slide at the end counts as blank.
+pub fn start_slide_number(slides: &[SlideContent], start: i32) -> u32 {
+    let total = slides.len() as i64;
+    let start = i64::from(start);
+    let number = if start < 0 {
+        let last = slides
+            .iter()
+            .rposition(|slide| !slide.paragraphs.is_empty())
+            .map_or(total, |index| index as i64 + 1);
+        last + start + 1
+    } else {
+        start
+    };
+    number.min(total).max(1) as u32
+}
+
 // ── Live presenter state ──────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize)]
@@ -1053,6 +1071,22 @@ mod tests {
             verse,
             text: text.to_string(),
         }
+    }
+
+    #[test]
+    fn a_deck_starts_at_the_slide_a_step_names() {
+        let page = vec![ParagraphContent {
+            lines: vec!["verse".to_string()],
+            align: "center".to_string(),
+            font_size_pt: SONG_FONT_SIZE_PT,
+        }];
+        // Title, two verses and the blank closing slide.
+        let slides = with_bookends("Song", [page.clone(), page]);
+        assert_eq!(slides.len(), 4);
+        for (start, number) in [(1, 1), (2, 2), (4, 4), (9, 4), (-1, 3), (-2, 2), (-9, 1)] {
+            assert_eq!(start_slide_number(&slides, start), number, "start {start}");
+        }
+        assert_eq!(start_slide_number(&slides[3..], -1), 1, "only blank slides");
     }
 
     #[test]

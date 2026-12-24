@@ -28,7 +28,7 @@ pub async fn fetch(
     event_id: Uuid,
 ) -> sqlx::Result<Vec<OrderItem>> {
     let rows = sqlx::query(
-        "SELECT id, kind, title, deck_path, bible_type, reference, translation, notes FROM event_order_items \
+        "SELECT id, kind, title, deck_path, bible_type, reference, translation, notes, start_slide FROM event_order_items \
          WHERE event_id = $1 ORDER BY position",
     )
     .bind(event_id)
@@ -46,6 +46,7 @@ pub async fn fetch(
                 reference: row.try_get("reference")?,
                 translation: row.try_get("translation")?,
                 notes: row.try_get("notes")?,
+                start_slide: row.try_get("start_slide")?,
             })
         })
         .collect()
@@ -62,6 +63,11 @@ fn invalid(items: &[OrderItem]) -> Option<String> {
         let step = index + 1;
         if item.title.chars().count() > 200 || item.notes.chars().count() > MAX_TEXT {
             return Some(format!("Step {step} has too much text"));
+        }
+        if item.start_slide == Some(0) {
+            return Some(format!(
+                "Step {step} can't start at slide 0: use 1 for the first slide or -1 for the last"
+            ));
         }
         match item.kind {
             // A song may have no deck yet, or need none (a closing verse sung from memory),
@@ -296,6 +302,7 @@ fn template() -> Vec<OrderItem> {
         reference: None,
         translation: None,
         notes: String::new(),
+        start_slide: None,
     };
     use OrderItemKind::{Announcements, Bible, Block, Song, Text};
     vec![
@@ -309,7 +316,11 @@ fn template() -> Vec<OrderItem> {
         step(Song, "Song 4", None),
         step(Announcements, "Hirdetések", None),
         step(Block, "Áldás", None),
-        step(Song, "Song 4 last part", None),
+        // The verse sung after the blessing: whatever deck it gets opens at its last verse.
+        OrderItem {
+            start_slide: Some(-1),
+            ..step(Song, "Song 4 last part", None)
+        },
     ]
 }
 
@@ -361,6 +372,7 @@ fn with_readings(mut items: Vec<OrderItem>, types: &[String]) -> Option<Vec<Orde
                 reference: None,
                 translation: None,
                 notes: String::new(),
+                start_slide: None,
             },
         );
         changed = true;
@@ -411,8 +423,8 @@ async fn write(
             .map(|(_, _, verses)| verses.clone());
         sqlx::query(
             "INSERT INTO event_order_items \
-             (id, event_id, position, kind, title, deck_path, bible_type, notes, reference, translation, verses) \
-             VALUES (COALESCE($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+             (id, event_id, position, kind, title, deck_path, bible_type, notes, reference, translation, verses, start_slide) \
+             VALUES (COALESCE($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(item.id)
         .bind(event_id)
@@ -425,6 +437,7 @@ async fn write(
         .bind(own.map(|(r, _)| r))
         .bind(own.map(|(_, t)| t))
         .bind(kept)
+        .bind(item.start_slide.filter(|_| item.kind == OrderItemKind::Song))
         .execute(&mut **tx)
         .await?;
     }
@@ -468,7 +481,7 @@ pub async fn go(
         // A song with no deck leaves the screen as it is, like a block.
         OrderItemKind::Song => {
             if let Some(path) = item.deck_path.clone().filter(|p| !p.trim().is_empty()) {
-                websocket::open_presentation(state, path, None, client_tx).await;
+                websocket::open_presentation(state, path, None, item.start_slide, client_tx).await;
             }
         }
         OrderItemKind::Bible => match own_reading(item) {
@@ -661,6 +674,7 @@ mod tests {
             reference: None,
             translation: None,
             notes: String::new(),
+            start_slide: None,
         }
     }
 
@@ -682,6 +696,11 @@ mod tests {
         let mut untitled = item(OrderItemKind::Block);
         untitled.title = " ".to_string();
         assert!(invalid(&[untitled]).is_some());
+        let mut song = item(OrderItemKind::Song);
+        song.start_slide = Some(-1);
+        assert!(invalid(std::slice::from_ref(&song)).is_none());
+        song.start_slide = Some(0);
+        assert!(invalid(&[song]).is_some());
     }
 
     fn readings(items: &[OrderItem]) -> Vec<(usize, &str)> {
