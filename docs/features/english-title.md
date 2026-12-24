@@ -33,12 +33,15 @@ the event title.
 Each time the broadcast is scheduled or updated, Metocast sets the YouTube broadcast's default
 language and audio language to Hungarian and its `en` title to the English line. YouTube's
 broadcast API has no languages, so this is a second call on the broadcast's video
-(`videos.update` with `localizations`). It keeps the video's description, tags and category, and
-any other languages set in YouTube Studio. The YouTube login Metocast already has allows this, so
+(`videos.update` with `localizations`). It keeps the video's description (the English one too), tags
+and category, and any other languages set in YouTube Studio. The YouTube login Metocast already has allows this, so
 nobody has to sign in again.
 
 If only the English title fails, the broadcast is still scheduled and the server logs a warning
 (`YouTube English title not set`). The next edit to the event tries again.
+
+An uploaded recording is a video of its own. It gets the event's English title when it is uploaded,
+and can have its own: see [YouTube video of a recording](youtube-video.md).
 
 ## Entry points
 

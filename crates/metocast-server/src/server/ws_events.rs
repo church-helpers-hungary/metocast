@@ -53,6 +53,7 @@ pub const EVENTS: &[Event] = &[
             ("state", "string"),
             ("progress", "number"),
             ("error", "string?"),
+            ("liveTranscript", "boolean"),
         ],
     ),
     (

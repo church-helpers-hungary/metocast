@@ -517,6 +517,16 @@ pub enum ServerEvent {
         #[serde(flatten)]
         progress: crate::transcription::CleanupProgress,
     },
+    /// An AI captions job for a recording runs, finished or failed.
+    #[serde(rename = "captions.job.state", rename_all = "camelCase")]
+    CaptionsJobState {
+        recording_id: Uuid,
+        state: String,
+        error: Option<String>,
+        /// It failed, but the live transcript can make the captions instead.
+        #[serde(default)]
+        live_transcript: bool,
+    },
     /// Bytes sent so far for one platform's upload of a recording.
     #[serde(rename = "upload.progress", rename_all = "camelCase")]
     UploadProgress {

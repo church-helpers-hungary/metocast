@@ -172,9 +172,13 @@ Each one's result arrives in `recorders.state`; `recorders_failed` (`recorders_s
 | `recordings_flag_upload` | write | Choose which recordings upload, and where | `event_id`*, `recordings`* | WS `recordings.flag_upload` / REST POST /api/events/{id}/recordings/flag-upload |
 | `recordings_list` | read | List an event's recordings | `event_id`* | WS `recordings.list` / REST GET /api/events/{id}/recordings |
 | `recordings_list_all` | read | List every recording, optionally filtered | `filter` | WS `recordings.list_all` / REST GET /api/recordings |
+| `recordings_subtitles_add` | destructive | Give a recording a caption file (replaces that language's track and sends it to YouTube) | `body`*, `id`* | REST POST /api/recordings/{id}/subtitles |
+| `recordings_subtitles_from_transcript` | destructive | Make a recording's English captions from the live transcript, without OpenAI, and send them to YouTube | `body`*, `id`* | REST POST /api/recordings/{id}/subtitles/from-transcript |
 | `recordings_untracked_assign` | write | Link an untracked recording to an event | `event_id`*, `id`* | WS `recordings.untracked.assign` / REST POST /api/recordings/untracked/{id}/assign |
 | `recordings_untracked_delete` | destructive | Forget an untracked recording, optionally deleting the file | `delete_file`, `id`* | WS `recordings.untracked.delete` / REST DELETE /api/recordings/untracked/{id} |
 | `recordings_untracked_list` | read | List recording files not yet linked to an event | — | WS `recordings.untracked.list` / REST GET /api/recordings/untracked |
+| `recordings_update` | write | Change the YouTube title, description (Hungarian and English) and language stored for a recording; recordings_youtube_update sends them to a video already uploaded | `body`*, `id`* | REST PUT /api/recordings/{id} |
+| `recordings_youtube_update` | destructive | Send a recording's stored title, description and language to its video on YouTube | `id`* | REST POST /api/recordings/{id}/youtube |
 | `rodecaster_audio_discover` | read | Find the RØDECaster's USB audio device and its channels for the audio recorder. Errors with `rodecaster_not_connected` when the desk is not connected. | — | WS `rodecaster.audio.discover` |
 | `rodecaster_audio_record_start` | write | Start the server-side multichannel audio recording from the RØDECaster for an event (`event_id`). Without one the files are kept as untracked recordings, to assign to an event later. | `event_id` | WS `rodecaster.audio.record.start` |
 | `rodecaster_audio_record_state` | read | State of the server-side audio recorder. | — | WS `rodecaster.audio.record.state` |

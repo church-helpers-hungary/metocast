@@ -51,6 +51,9 @@ pub struct QueueJob {
     pub id: Uuid,
     pub queue: String,
     pub job_type: String,
+    /// What the job works on; its fields depend on the type.
+    #[serde(default)]
+    pub payload: serde_json::Value,
     pub status: String,
     #[serde(default)]
     pub attempts: i32,

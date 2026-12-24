@@ -15,6 +15,7 @@ mod obs_devices;
 pub mod queue;
 pub mod recorders;
 pub mod recording_control;
+mod recording_youtube;
 pub mod runtime;
 pub mod scheduler;
 pub mod server;

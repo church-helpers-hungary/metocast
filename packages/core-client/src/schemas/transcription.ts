@@ -50,6 +50,8 @@ export const CaptionsJobStateSchema = z.object({
   state: z.enum(['running', 'succeeded', 'failed']),
   progress: z.number(),
   error: z.string().nullable(),
+  /** It failed, but the live transcript can make the captions instead. */
+  liveTranscript: z.boolean().default(false),
 });
 
 export const CleanupStatusSchema = z.enum(['none', 'running', 'succeeded', 'failed']);

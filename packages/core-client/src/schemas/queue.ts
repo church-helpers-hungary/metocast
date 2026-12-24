@@ -4,6 +4,8 @@ import { z } from 'zod';
 export const JobPayloadSchema = z.object({
   event_id: z.string().uuid().optional(),
   broadcast_id: z.string().optional(),
+  /** `captions` jobs. */
+  recording_id: z.string().uuid().optional(),
   path: z.string().optional(),
   outputPath: z.string().optional(),
   eventId: z.string().uuid().nullable().optional(),
