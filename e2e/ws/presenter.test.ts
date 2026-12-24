@@ -121,6 +121,9 @@ describe.skipIf(!isLive || drivesKeynote)('Order of Service start slide', () => 
   });
 
   it('opens a song at the slide its step names, not counting the blank closing slide', async () => {
+    // The settings and slides sent on connect come before `order.state`: let them all arrive, so
+    // none is taken for a reply below.
+    await ws.waitForMessage('order.state');
     ws.discard();
     const settings = await ws.command(
       { type: 'presentation.set_use_web_presenter', enabled: true },
