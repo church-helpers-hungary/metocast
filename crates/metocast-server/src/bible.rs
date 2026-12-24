@@ -21,7 +21,29 @@ fn legacy_api_url() -> String {
 
 pub use metocast_core::events::{BiblePassage, BibleVerse};
 
-// V2 API types (nyiregyhazimetodista.hu)
+/// OSIS book ids in canonical order, as `/v2/books` lists them: `book_id` 1 is Genesis.
+const OSIS_BOOKS: [&str; 66] = [
+    "Gen", "Exod", "Lev", "Num", "Deut", "Josh", "Judg", "Ruth", "1Sam", "2Sam", "1Kgs", "2Kgs",
+    "1Chr", "2Chr", "Ezra", "Neh", "Esth", "Job", "Ps", "Prov", "Eccl", "Song", "Isa", "Jer",
+    "Lam", "Ezek", "Dan", "Hos", "Joel", "Amos", "Obad", "Jonah", "Mic", "Nah", "Hab", "Zeph",
+    "Hag", "Zech", "Mal", "Matt", "Mark", "Luke", "John", "Acts", "Rom", "1Cor", "2Cor", "Gal",
+    "Eph", "Phil", "Col", "1Thess", "2Thess", "1Tim", "2Tim", "Titus", "Phlm", "Heb", "Jas",
+    "1Pet", "2Pet", "1John", "2John", "3John", "Jude", "Rev",
+];
+
+// One chapter from `/v2/read/{book}/{chapter}`
+#[derive(Debug, Deserialize)]
+struct ReadChapter {
+    verses: Vec<ReadVerse>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ReadVerse {
+    verse_num: i32,
+    text: String,
+}
+
+// Reference parser and UF/RUF text (nyiregyhazimetodista.hu/suggest)
 #[derive(Debug, Serialize, Deserialize, Clone)]
 struct V2Verse {
     pub chapter: i32,
@@ -142,14 +164,17 @@ fn clean_verse_text(text: &str) -> String {
 }
 
 /// Fetches a passage from whichever upstream API the translation belongs to.
-/// `*_v2` translations use the V2 API; everything else uses the legacy API.
+/// `*_v2` translations use our own API; everything else uses the legacy API.
 pub async fn fetch_passage(
     reference: &str,
     translation: &str,
     szentiras_api_key: Option<&str>,
 ) -> Result<BiblePassage, String> {
     match translation.strip_suffix("_v2") {
-        Some(v2_translation) => fetch_v2(reference, v2_translation).await,
+        // These two keep the older endpoint: `/v2/read` numbers verses the English way (Joel 2:28,
+        // Psalm 51:1), not as the printed UF and RUF do (Jóel 3,1, Zsolt 51,3).
+        Some(v2_translation @ ("UF" | "RUF")) => fetch_v2(reference, v2_translation).await,
+        Some(v2_translation) => fetch_read(reference, v2_translation).await,
         None => fetch_legacy(reference, translation, szentiras_api_key).await,
     }
 }
@@ -213,14 +238,19 @@ fn upstream_name(url: &str) -> String {
     format!("The Bible API at {host}")
 }
 
-async fn fetch_v2(reference: &str, translation: &str) -> Result<BiblePassage, String> {
+/// Parses the reference; the verses it carries are UF or RUF only (any other code gets RUF).
+async fn fetch_suggest(reference: &str, translation: &str) -> Result<V2SuggestResponse, String> {
     let url = format!(
         "{}/suggest/{}/{}",
         v2_api_url(),
         urlencoding::encode(reference),
         translation
     );
-    let data: V2SuggestResponse = get_json(&url, Upstream::V2, None).await?;
+    get_json(&url, Upstream::V2, None).await
+}
+
+async fn fetch_v2(reference: &str, translation: &str) -> Result<BiblePassage, String> {
+    let data = fetch_suggest(reference, translation).await?;
 
     let label = if data.hungarian_label.is_empty() {
         reference.to_string()
@@ -239,6 +269,67 @@ async fn fetch_v2(reference: &str, translation: &str) -> Result<BiblePassage, St
                 text: clean_verse_text(&v.text),
             })
             .collect(),
+    })
+}
+
+/// Whether `parsed` covers this verse.
+fn covers(parsed: &V2ParsedRef, chapter: i32, verse: i32) -> bool {
+    let last_chapter = parsed.chapter_to.unwrap_or(parsed.chapter_from);
+    let first = (parsed.chapter_from, parsed.verse_from.unwrap_or(1));
+    let last_verse = match (parsed.verse_to, parsed.verse_from, parsed.chapter_to) {
+        (Some(verse), _, _) => verse,
+        (None, Some(verse), None) => verse,
+        _ => i32::MAX,
+    };
+    (first..=(last_chapter, last_verse)).contains(&(chapter, verse))
+}
+
+/// Reads a passage from `/v2/read`, a chapter at a time. The reference is parsed by the older
+/// endpoint, because v2's own reference search turns "Jn 3,16-4,2" into John 3:2.
+async fn fetch_read(reference: &str, translation: &str) -> Result<BiblePassage, String> {
+    let parsed = fetch_suggest(reference, "RUF").await?;
+    let translation = translation.to_lowercase();
+
+    let mut verses = Vec::new();
+    for part in &parsed.parsed_refs {
+        let book = usize::try_from(part.book_id - 1)
+            .ok()
+            .and_then(|index| OSIS_BOOKS.get(index))
+            .ok_or_else(|| format!("Unknown Bible book in \"{reference}\"."))?;
+        // ponytail: one request per chapter in turn; fetch them together if long readings feel slow.
+        for chapter in part.chapter_from..=part.chapter_to.unwrap_or(part.chapter_from) {
+            let url = format!(
+                "{}/v2/read/{book}/{chapter}?translation={}",
+                v2_api_url(),
+                urlencoding::encode(&translation)
+            );
+            let data: ReadChapter = get_json(&url, Upstream::V2, None).await?;
+            verses.extend(
+                data.verses
+                    .into_iter()
+                    .filter(|v| covers(part, chapter, v.verse_num))
+                    .map(|v| BibleVerse {
+                        chapter,
+                        verse: v.verse_num,
+                        text: clean_verse_text(&v.text),
+                    }),
+            );
+        }
+    }
+
+    // The parser's label for a range across chapters is garbled: "Jn 3-4:35-2" for "Jn 3,35-4,2".
+    let across_chapters = parsed
+        .parsed_refs
+        .iter()
+        .any(|part| part.chapter_to.is_some() && part.verse_from.is_some());
+
+    Ok(BiblePassage {
+        label: if parsed.hungarian_label.is_empty() || across_chapters {
+            reference.to_string()
+        } else {
+            parsed.hungarian_label
+        },
+        verses,
     })
 }
 
@@ -341,6 +432,36 @@ mod tests {
         assert_eq!(parse_gepi("12", 4), (1, 5));
         assert_eq!(parse_gepi("00100xxxx", 2), (1, 3));
         assert_eq!(parse_gepi("JHN_x_y", 1), (1, 2));
+    }
+
+    #[test]
+    fn a_parsed_reference_covers_its_verses() {
+        let parsed = |chapter_to, verse_from, verse_to| V2ParsedRef {
+            book: "jn".to_string(),
+            book_id: 43,
+            chapter_from: 3,
+            chapter_to,
+            verse_from,
+            verse_to,
+        };
+        // Jn 3,16
+        let one = parsed(None, Some(16), None);
+        assert!(covers(&one, 3, 16) && !covers(&one, 3, 15) && !covers(&one, 3, 17));
+        // Jn 3,16-18
+        let range = parsed(None, Some(16), Some(18));
+        assert!(covers(&range, 3, 16) && covers(&range, 3, 18) && !covers(&range, 3, 19));
+        // Jn 3
+        let chapter = parsed(None, None, None);
+        assert!(covers(&chapter, 3, 1) && covers(&chapter, 3, 36));
+        // Jn 3,16-4,2
+        let across = parsed(Some(4), Some(16), Some(2));
+        assert!(!covers(&across, 3, 15) && covers(&across, 3, 36));
+        assert!(covers(&across, 4, 2) && !covers(&across, 4, 3));
+        // Jn 3-4
+        let chapters = parsed(Some(4), None, None);
+        assert!(covers(&chapters, 3, 1) && covers(&chapters, 4, 54));
+
+        assert_eq!(OSIS_BOOKS[one.book_id as usize - 1], "John");
     }
 
     #[test]

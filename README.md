@@ -98,6 +98,9 @@ The app is in English and Hungarian and follows the device's language, or the on
 Metocast alone in System Settings or the iPhone's Settings; see
 [Hungarian in the Apple app](docs/features/apple-app-language.md).
 
+Readings can be looked up in ÚF, RÚF, the Revideált Károli 2011 and other Hungarian translations; see
+[Bible translations](docs/features/bible-translations.md).
+
 On Mac, open **Settings (⌘,) → Equipment → Discover Devices** for ATEM, Blackmagic
 camera, Middle Control, Broadlink, OBS device, and RØDECaster audio discovery. Scans run on
 the connected server (also in client mode). ATEM and Middle Control results can fill the

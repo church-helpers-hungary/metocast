@@ -13,7 +13,7 @@ export interface BibleReference {
 }
 
 // Translation types
-export type V2Translation = 'UF_v2' | 'RUF_v2';
+export type V2Translation = 'UF_v2' | 'RUF_v2' | 'RK2011_v2' | 'KAROLI1908_v2' | 'EFO_v2';
 export type LegacyTranslationType = 'RUF' | 'KG' | 'KNB' | 'SZIT' | 'BD' | 'STL';
 export type BibleTranslation = V2Translation | LegacyTranslationType;
 
@@ -36,6 +36,24 @@ export const TRANSLATIONS: TranslationOption[] = [
     code: 'RUF_v2',
     name: 'RUF (v2)',
     fullName: 'Magyar Bibliatársulat Újfordítású Biblia (RUF) (v2)',
+    type: 'v2',
+  },
+  {
+    code: 'RK2011_v2',
+    name: 'RK 2011 (v2)',
+    fullName: 'Revideált Károli 2011 (RK 2011) (v2)',
+    type: 'v2',
+  },
+  {
+    code: 'KAROLI1908_v2',
+    name: 'Károli 1908 (v2)',
+    fullName: 'Károli Gáspár 1908 (v2)',
+    type: 'v2',
+  },
+  {
+    code: 'EFO_v2',
+    name: 'EFO (v2)',
+    fullName: 'Biblia: Egyszerű fordítás 2012 (EFO) (v2)',
     type: 'v2',
   },
   // Legacy translations (require suggestion selection)

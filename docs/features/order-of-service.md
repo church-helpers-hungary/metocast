@@ -7,7 +7,7 @@ them. Each step is one of five kinds:
   notes, e.g. _Ó, hála az Úrnak (47)_ with _2. vers – közben kollekta_. A song can also have no
   deck, such as a closing verse sung without slides.
 - **Bible reading**: the event's own _Lekció_ or _Textus_, or a passage of its own (**Add →
-  Bible…**, then type the reference and pick the translation). The verses are stored, on the event
+  Bible…**, then type the reference and pick the [translation](bible-translations.md)). The verses are stored, on the event
   or with the step when the list is saved, so showing them needs no network. A reference that
   finds no verses is refused when you save.
 - **Announcements**: _Hirdetések_. You type the announcements into the step, one per

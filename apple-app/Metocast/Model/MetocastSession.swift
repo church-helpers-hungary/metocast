@@ -670,6 +670,9 @@ final class MetocastSession {
     static let bibleTranslations = [
         BibleTranslationOption(code: "UF_v2", name: "UF (v2)"),
         BibleTranslationOption(code: "RUF_v2", name: "RUF (v2)"),
+        BibleTranslationOption(code: "RK2011_v2", name: "RK 2011 (v2)"),
+        BibleTranslationOption(code: "KAROLI1908_v2", name: "Károli 1908 (v2)"),
+        BibleTranslationOption(code: "EFO_v2", name: "EFO (v2)"),
         BibleTranslationOption(code: "RUF", name: "RUF"),
         BibleTranslationOption(code: "KG", name: "KG"),
         BibleTranslationOption(code: "KNB", name: "KNB"),
