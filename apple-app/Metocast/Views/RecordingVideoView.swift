@@ -146,6 +146,10 @@ struct RecordingVideoView: View {
                 Button(job == nil ? "English Captions with AI" : "Try AI Captions Again", systemImage: "sparkles") {
                     run(generate)
                 }
+                // OpenAI's API does not give the balance; only its own page shows it.
+                if let billing = URL(string: "https://platform.openai.com/settings/organization/billing/overview") {
+                    Link("Check the Credit at OpenAI", destination: billing)
+                }
             }
         } header: {
             Text("Captions")

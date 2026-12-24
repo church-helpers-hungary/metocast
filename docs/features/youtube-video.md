@@ -24,7 +24,7 @@ again, and nobody has to open YouTube Studio.
   replaced by another text. Tags, category and other languages are always kept.
 
 When you change an **event's description** and its recording is already on YouTube, Metocast asks
-whether to update the video too. A recording with its own description is left alone.
+whether to update the video too. That sends the title and language as well. A recording with its own description is left alone.
 
 ### Captions from a file
 
@@ -32,6 +32,7 @@ Choose the **Caption language** and add an `.srt` or `.vtt` file. It replaces th
 that language, including a track added in YouTube Studio, but not YouTube's automatic one. **Shift**
 moves every caption by that many seconds (negative is earlier). Captions outside the recording are
 cut off. Before the upload has finished the file is kept, and goes up with the video.
+If YouTube refuses it then, a notification says so.
 
 ### Captions from the live transcript
 
@@ -45,12 +46,15 @@ video's English captions. Nothing is sent to OpenAI, so it costs nothing and wor
 - **Live translation delay** is how far the translation trails the speech. Left blank it is the lag
   in the OpenAI settings (3.2 s unless changed). If the captions come late on the video, raise it and
   run it again; the new captions replace the old ones.
-- It works for files recorded by OBS or the RØDECaster. A file made on the Media page was cut, so its
+- It works for files recorded by OBS or the RØDECaster. A file added by hand
+  may be an edited export, and one made on the Media page was cut, so its
   start is unknown: drop the transcript on the [Media page](media.md#transcripts) instead.
 
 ### AI captions, and when they fail
 
 **English captions with AI** plays the file to OpenAI, as **Caption finished uploads** does by itself.
+OpenAI's API does not give the account's balance, so **Check the credit at OpenAI** opens its billing
+page.
 
 - No credit left, a rejected key or no key stops the job at once. It is not tried again by itself,
   and the error is shown right away, as a notification and on this page.

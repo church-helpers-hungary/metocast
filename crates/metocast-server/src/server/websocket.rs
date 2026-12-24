@@ -2176,8 +2176,8 @@ async fn handle_ws_command(
             };
             let result = sqlx::query_as::<_, crate::models::recording::Recording>(
                 "INSERT INTO recordings (event_id, file_path, file_name, file_size, duration_seconds, \
-                 custom_title, custom_description, detected_at) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
+                 custom_title, custom_description, detected_at, source) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'manual') RETURNING *",
             )
             .bind(event_id)
             .bind(&body.file_path)

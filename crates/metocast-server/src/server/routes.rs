@@ -2279,8 +2279,8 @@ pub async fn create_recording(
         r#"
         INSERT INTO recordings (
             event_id, file_path, file_name, file_size, duration_seconds,
-            custom_title, custom_description, detected_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            custom_title, custom_description, detected_at, source
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'manual')
         RETURNING *
         "#,
     )

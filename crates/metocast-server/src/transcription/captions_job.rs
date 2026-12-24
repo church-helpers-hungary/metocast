@@ -5,8 +5,9 @@
 //! Jobs run on their own `captions` queue so a 40-minute job never holds up `platform_sync`.
 
 use metocast_core::best_effort::{LogFailed, LogGone};
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use axum::{
@@ -25,7 +26,7 @@ use metocast_transcription::retime::{RetimeOptions, retime};
 use metocast_transcription::segmenter::{Segment, SegmentEvent, Segmenter, SegmenterConfig};
 use serde_json::json;
 use sqlx::PgPool;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{Notify, RwLock, mpsc};
 use uuid::Uuid;
 
 use super::fatal_reason;
@@ -34,6 +35,8 @@ use crate::database::settings;
 use crate::queue::{self, Job};
 use crate::recording_youtube::has_live_transcript;
 use crate::server::AppState;
+use crate::server::websocket::broadcast_notification;
+use crate::server::ws_client::ClientTx;
 
 pub const CAPTIONS_QUEUE: &str = "captions";
 const JOB_TYPE: &str = "youtube.captions";
@@ -44,6 +47,8 @@ const PROGRESS_EVERY: Duration = Duration::from_secs(5);
 /// Upstream sessions expire at 60 minutes; longer files use several connections.
 // ponytail: the cut lands wherever 50 minutes falls, even mid-sentence; cut at a pause if it shows.
 const CONNECTION_AUDIO_MS: u64 = 50 * 60 * 1_000;
+
+type WsClients = Arc<RwLock<HashMap<Uuid, ClientTx>>>;
 
 static WAKE: LazyLock<Notify> = LazyLock::new(Notify::new);
 
@@ -205,8 +210,8 @@ pub async fn send_track(pool: &PgPool, recording_id: Uuid, language: &str) -> an
 
 /// Called when a YouTube upload finishes: sends the stored tracks, then has English made when
 /// none was given and that is switched on.
-pub async fn after_upload(pool: &PgPool, recording_id: Uuid) {
-    let has_english = upload_tracks(pool, recording_id).await;
+pub async fn after_upload(pool: &PgPool, ws_clients: &WsClients, recording_id: Uuid) {
+    let has_english = upload_tracks(pool, ws_clients, recording_id).await;
     let config: OpenAiConfig = settings::get_json(pool, OPENAI_CONFIG_KEY).await;
     if config.is_configured()
         && config.auto_youtube_captions
@@ -218,7 +223,7 @@ pub async fn after_upload(pool: &PgPool, recording_id: Uuid) {
 }
 
 /// Uploads every stored track to the recording's YouTube video. Returns whether one is English.
-async fn upload_tracks(pool: &PgPool, recording_id: Uuid) -> bool {
+async fn upload_tracks(pool: &PgPool, ws_clients: &WsClients, recording_id: Uuid) -> bool {
     let languages: Vec<String> =
         sqlx::query_scalar("SELECT language FROM caption_tracks WHERE recording_id = $1")
             .bind(recording_id)
@@ -228,6 +233,13 @@ async fn upload_tracks(pool: &PgPool, recording_id: Uuid) -> bool {
     for language in &languages {
         if let Err(e) = send_track(pool, recording_id, language).await {
             tracing::warn!(recording = %recording_id, %language, "captions: not sent: {e:#}");
+            // Nothing sends it again by itself, so the operator has to know.
+            broadcast_notification(
+                ws_clients,
+                "error",
+                &format!("The {language} captions did not reach the YouTube video: {e}. Add them again from the recording's YouTube page."),
+            )
+            .await;
         }
     }
     languages.iter().any(|language| language == "en")
@@ -258,20 +270,22 @@ pub fn spawn_worker(state: AppState) {
                 };
                 let result = run(&state, &job).await;
                 heartbeat.abort();
-                let recorded = match result {
+                let recorded = match &result {
                     Ok(()) => queue::complete(&state.pool, job.id).await,
                     Err(error) => {
                         tracing::error!("captions: job {} failed: {error}", job.id);
-                        if needs_a_person(&error) {
-                            queue::bury(&state.pool, job.id, &error).await
+                        if needs_a_person(error) {
+                            queue::bury(&state.pool, job.id, error).await
                         } else {
-                            queue::fail(&state.pool, &job, &error).await
+                            queue::fail(&state.pool, &job, error).await
                         }
                     }
                 };
                 if let Err(e) = recorded {
                     tracing::error!("captions: could not record the outcome of {}: {e}", job.id);
                 }
+                // Only now: a client reads the job again as soon as it hears this.
+                broadcast_outcome(&state, &job, &result).await;
             }
             tokio::select! {
                 () = WAKE.notified() => {}
@@ -307,15 +321,24 @@ async fn broadcast(
     }
 }
 
+fn recording_of(job: &Job) -> Result<Uuid, String> {
+    serde_json::from_value(job.payload["recording_id"].clone())
+        .map_err(|e| format!("unreadable job payload: {e}"))
+}
+
 async fn run(state: &AppState, job: &Job) -> Result<(), String> {
-    let recording_id: Uuid = serde_json::from_value(job.payload["recording_id"].clone())
-        .map_err(|e| format!("unreadable job payload: {e}"))?;
-    let result = caption(state, job, recording_id).await;
-    match &result {
+    caption(state, job, recording_of(job)?).await
+}
+
+async fn broadcast_outcome(state: &AppState, job: &Job, result: &Result<(), String>) {
+    // A job that names no recording has no page to tell; its error is logged.
+    let Ok(recording_id) = recording_of(job) else {
+        return;
+    };
+    match result {
         Ok(()) => broadcast(state, job, recording_id, "succeeded", 1.0, None).await,
         Err(error) => broadcast(state, job, recording_id, "failed", 0.0, Some(error)).await,
     }
-    result
 }
 
 async fn caption(state: &AppState, job: &Job, recording_id: Uuid) -> Result<(), String> {

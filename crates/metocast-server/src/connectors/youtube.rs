@@ -655,6 +655,18 @@ fn detailed_video(video: &serde_json::Value, details: &VideoDetails) -> Option<s
         .cloned()
         .unwrap_or_default();
     let before = (snippet.clone(), localizations.clone());
+    // The copy of the title and description YouTube keeps under the language the video leaves
+    // would go on showing the old ones. A real translation there differs from them, and stays.
+    if let Some(left) = video["snippet"]["defaultLanguage"].as_str()
+        && left != details.language
+        && localizations.get(left).is_some_and(|copy| {
+            ["title", "description"]
+                .iter()
+                .all(|field| copy[field] == video["snippet"][field])
+        })
+    {
+        localizations.remove(left);
+    }
     for (field, text) in [
         ("title", &details.title),
         ("description", &details.description),
@@ -1615,6 +1627,20 @@ mod tests {
         );
         // Sent again, it changes nothing.
         assert!(detailed_video(&body, &details()).is_none());
+    }
+
+    #[test]
+    fn a_new_language_drops_the_old_ones_copy_but_not_a_translation() {
+        let mut details = details();
+        details.description_en = None;
+        let old = video(json!({}), Some("en"));
+        let copy = json!({ "en": { "title": old["snippet"]["title"],
+            "description": old["snippet"]["description"] } });
+        let body = detailed_video(&video(copy, Some("en")), &details).unwrap();
+        assert_eq!(body["localizations"], json!({}));
+        let translated = json!({ "en": { "title": "Thanksgiving", "description": "By hand" } });
+        let body = detailed_video(&video(translated.clone(), Some("en")), &details).unwrap();
+        assert_eq!(body["localizations"], translated);
     }
 
     #[test]

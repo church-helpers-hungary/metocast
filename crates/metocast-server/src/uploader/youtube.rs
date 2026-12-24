@@ -9,7 +9,8 @@ use super::{UploadResume, UploadSource};
 use crate::connectors::youtube::{load_tokens, new_video, update_video};
 use crate::recording_youtube::VideoDetails;
 use crate::server::websocket::{
-    broadcast_upload_completed, broadcast_upload_failed, broadcast_upload_progress,
+    broadcast_notification, broadcast_upload_completed, broadcast_upload_failed,
+    broadcast_upload_progress,
 };
 
 const CHUNK_SIZE: u64 = 8 * 1024 * 1024; // 8 MB
@@ -319,8 +320,14 @@ async fn finalize_completed(
     if !video_id.is_empty() {
         if let Err(e) = send_late_edits(pool, recording_id, &video_id).await {
             tracing::warn!(recording = %recording_id, "YouTube details not updated: {e:#}");
+            broadcast_notification(
+                ws_clients,
+                "error",
+                &format!("The uploaded YouTube video may not have the latest title and description: {e}. Press Update on YouTube on the recording's YouTube page."),
+            )
+            .await;
         }
-        crate::transcription::captions_job::after_upload(pool, recording_id).await;
+        crate::transcription::captions_job::after_upload(pool, ws_clients, recording_id).await;
     }
     Ok(())
 }

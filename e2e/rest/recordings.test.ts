@@ -107,13 +107,13 @@ describe.skipIf(!isLive)('Recordings REST API', () => {
     expect((await apiClient.post(path, { language: 'English', text })).status).toBe(400);
   });
 
-  it('POST …/subtitles/from-transcript → 409 without a live transcript', async () => {
+  it('POST …/subtitles/from-transcript → 409 for a file added by hand', async () => {
     const res = await apiClient.post<{ error: string }>(
       `/api/recordings/${recordingId}/subtitles/from-transcript`,
       {},
     );
     expect(res.status).toBe(409);
-    expect(res.body.error).toBe('no_live_transcript');
+    expect(res.body.error).toBe('recording_start_unknown');
   });
 
   it('GET /api/recordings → 200 with array (all recordings)', async () => {

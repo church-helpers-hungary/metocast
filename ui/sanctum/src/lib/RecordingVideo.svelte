@@ -7,6 +7,7 @@
     addRecordingSubtitles,
     generateRecordingCaptions,
     listJobs,
+    openExternal,
     retryJob,
     subtitlesFromTranscript,
     updateRecording,
@@ -17,6 +18,8 @@
   import { live } from '$lib/live.svelte';
   import { notify } from '$lib/notifications.svelte';
   import { refusal } from '$lib/refusal';
+
+  const BILLING = 'https://platform.openai.com/settings/organization/billing/overview';
 
   interface Props {
     recording: Recording;
@@ -110,6 +113,16 @@
       values: { count: result.captions },
     });
 
+  /** Older subtitle editors save Hungarian as Windows-1250, not UTF-8. */
+  async function readText(file: File): Promise<string> {
+    const bytes = await file.arrayBuffer();
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      return new TextDecoder('windows-1250').decode(bytes);
+    }
+  }
+
   function chooseFile(event: { currentTarget: HTMLInputElement }) {
     const input = event.currentTarget;
     const file = input.files?.[0];
@@ -120,7 +133,7 @@
         await addRecordingSubtitles(
           recording.id,
           captionLanguage,
-          await file.text(),
+          await readText(file),
           offsetSeconds ?? 0,
         ),
       ),
@@ -280,6 +293,10 @@
     {#if decodable && (!job || job.status === 'dead')}
       <Button block loading={busy === 'ai'} disabled={!!busy} onclick={generate}>
         {$_(job ? 'video.aiRetry' : 'video.ai')}
+      </Button>
+      <!-- OpenAI's API does not give the balance; only its own page shows it. -->
+      <Button variant="quiet" compact onclick={() => void openExternal(BILLING)}>
+        {$_('video.billing')}
       </Button>
     {/if}
     {#if result?.from !== 'save'}{@render outcome()}{/if}

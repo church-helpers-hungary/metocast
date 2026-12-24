@@ -2114,6 +2114,16 @@
         }
       }
     },
+    "Check the Credit at OpenAI" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egyenleg megtekintése az OpenAI oldalán"
+          }
+        }
+      }
+    },
     "Caption Language" : {
       "localizations" : {
         "hu" : {
@@ -8854,12 +8864,12 @@
         }
       }
     },
-    "The video on YouTube still has the old description." : {
+    "The video on YouTube still has the old description. Updating also sends the title and language Metocast has, over any changed in YouTube Studio." : {
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A YouTube-on lévő videó még a régi leírást mutatja."
+            "value" : "A YouTube-on lévő videó még a régi leírást mutatja. A frissítés a Metocastban lévő címet és nyelvet is elküldi, a YouTube Stúdióban módosítottak helyére."
           }
         }
       }

@@ -499,8 +499,12 @@
       if (eventId) await updateEvent(eventId, payload);
       else await createEvent(payload);
       // Clearing the description leaves YouTube's as it is, so there is nothing to ask then.
-      if (payload.description && payload.description !== storedDescription)
+      if (eventId && payload.description && payload.description !== storedDescription) {
+        // Read again: an upload may have finished since the page opened. The event is saved
+        // either way, so a failure here falls back to what the page knows.
+        recordings = await listRecordings(eventId).catch(() => recordings);
         behind = recordings.filter(showsEventDescription);
+      }
       if (!behind.length) goto(resolve('/events'));
     } catch (e) {
       // Report and keep every entered value (task 7.2).

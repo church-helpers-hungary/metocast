@@ -259,7 +259,7 @@ struct EventDetailView: View {
             TextField("Description", text: $summaryText, axis: .vertical)
                 .lineLimit(3...8)
             if !videosBehind.isEmpty {
-                LabeledContent("The video on YouTube still has the old description.") {
+                LabeledContent("The video on YouTube still has the old description. Updating also sends the title and language Metocast has, over any changed in YouTube Studio.") {
                     Button("Update on YouTube") { Task { await updateVideos() } }
                         .disabled(isUpdatingVideos)
                 }

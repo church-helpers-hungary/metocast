@@ -304,7 +304,7 @@ fn handwritten() -> Value {
                         "fileSize":        { "type": "integer", "format": "int64", "description": "File size in bytes" },
                         "durationSeconds": { "type": "number",  "format": "double",  "description": "Duration in seconds" },
                         "mediaKind":      { "type": "string", "description": "Media kind such as video, deviceMix, deviceTrack, derivedMix, or deviceMultichannel" },
-                        "source":         { "type": "string", "description": "Originating recorder, such as obs or rodecaster" },
+                        "source":         { "type": "string", "description": "Originating recorder, such as obs or rodecaster; manual for a file added by hand" },
                         "metadata":       { "type": "object", "additionalProperties": true, "description": "Recorder-specific source mapping and provenance snapshot" },
                         "detectedAt":      { "type": "string",  "format": "date-time", "description": "When the file was detected or added" },
                         "whitelisted":     { "type": "boolean", "description": "Approved for YouTube upload" },

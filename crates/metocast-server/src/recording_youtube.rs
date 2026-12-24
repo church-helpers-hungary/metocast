@@ -173,7 +173,8 @@ impl Timing {
     /// When the recorder started, or `None` for a file whose first frame has no known clock time:
     /// one the Media page made (cut and re-timed), or one with no length. A recorder's file is
     /// last written when it stops, and is detected right after; the earlier of the two is taken,
-    /// since a file added by hand is detected late.
+    /// since an untracked file can be found late. One added by hand (`manual`) may be an edited
+    /// export, so its times say nothing.
     fn started_at(&self, last_written: Option<DateTime<Utc>>) -> Option<DateTime<Utc>> {
         if !["obs", "rodecaster"].contains(&self.source.as_str()) || self.duration_seconds <= 0.0 {
             return None;
@@ -421,13 +422,14 @@ mod tests {
     fn a_recording_starts_its_length_before_it_stopped() {
         let hour = TimeDelta::hours(1);
         assert_eq!(recording("obs").started_at(None), Some(noon() - hour));
-        // Added by hand a day later: the file says when the recorder stopped.
+        // Found a day later: the file says when the recorder stopped.
         let written = noon() - TimeDelta::days(1);
         assert_eq!(
             recording("obs").started_at(Some(written)),
             Some(written - hour)
         );
         assert_eq!(recording("program").started_at(None), None);
+        assert_eq!(recording("manual").started_at(None), None);
     }
 
     #[test]
