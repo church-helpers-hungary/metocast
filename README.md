@@ -79,7 +79,7 @@ The app covers events, live production (OBS, ATEM, Middle Control, RØDECaster),
 presentations, connector settings and an event's recordings. **Settings → Connectors** lists every
 connector and edits its configuration, with secrets that can be replaced or forgotten but never
 read back; on the Mac that hosts the server, **Show Stored Secrets** reads them back through the
-run's admin token over loopback. **Save** turns into **Saved** for a moment, and leaving the page
+run's admin token over loopback, as text you can copy, until **Hide Secrets**. **Save** turns into **Saved** for a moment, and leaving the page
 saves what was changed, with a notification if that fails. Folder fields, like the RØDECaster's
 **Recording Folder**, have a folder button: on the Mac that hosts the server it opens the folder
 panel, and on any other device it asks for the path on the server's Mac. **Equipment → Automations** in the sidebar (**Settings → Equipment** on the iPhone) writes the

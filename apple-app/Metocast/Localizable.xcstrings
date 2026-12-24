@@ -4362,6 +4362,16 @@
         }
       }
     },
+    "Hide Secrets" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titkok elrejtése"
+          }
+        }
+      }
+    },
     "Hide Token" : {
       "localizations" : {
         "hu" : {
