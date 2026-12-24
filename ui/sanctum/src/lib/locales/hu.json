@@ -1149,6 +1149,7 @@
     "failed": "A képet nem sikerült megrajzolni",
     "notSent": "A YouTube nem fogadta el a képet: {reason}",
     "errors": {
+      "event_image_timeout": "túl sokáig tartott a küldés. Mentsd el újra az eseményt az újrapróbáláshoz.",
       "event_image_not_ready": "a fotó vagy a betűtípus még nem töltődött le. Mentsd el később újra az eseményt.",
       "not_authenticated": "nincs bejelentkezve YouTube-fiók."
     },

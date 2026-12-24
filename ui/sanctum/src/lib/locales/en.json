@@ -1149,6 +1149,7 @@
     "failed": "The image could not be drawn",
     "notSent": "YouTube didn’t take the image: {reason}",
     "errors": {
+      "event_image_timeout": "sending it took too long. Save the event again to retry.",
       "event_image_not_ready": "the photo or font isn’t downloaded yet. Save the event again later.",
       "not_authenticated": "YouTube is signed out."
     },

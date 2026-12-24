@@ -185,11 +185,13 @@ pub(super) async fn logo_on_light(pool: &PgPool) -> sqlx::Result<(String, Vec<u8
 
 /// Once per database, takes over the caption logo the desktop app kept in its own store.
 pub(crate) async fn import_caption_logo(pool: &PgPool, svg: &str) -> anyhow::Result<()> {
+    // Together, so a logo that could not be stored is tried again at the next start.
+    let mut tx = pool.begin().await?;
     let first = sqlx::query(
         "INSERT INTO app_settings (key, value) VALUES ('caption_logo_imported', 'true') \
          ON CONFLICT (key) DO NOTHING",
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
     if first.rows_affected() == 0 {
         return Ok(());
@@ -203,11 +205,12 @@ pub(crate) async fn import_caption_logo(pool: &PgPool, svg: &str) -> anyhow::Res
             .bind(LOGO_ON_LIGHT)
             .bind(mime)
             .bind(bytes)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
         }
         None => tracing::warn!("the old caption logo is not an SVG and was not taken over"),
     }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -229,11 +232,11 @@ pub(super) async fn artwork(
     load_fonts(tools_dir).await;
     Ok(Artwork {
         photo: photo(pool, tools_dir, number).await?,
-        logo: if on_light {
+        logo: outlined(if on_light {
             logo_on_light(pool).await?
         } else {
             logo(pool).await?
-        },
+        }),
         language: load_settings(pool).await?.language,
         has_font: MONTSERRAT.get().is_some(),
     })
@@ -495,6 +498,16 @@ fn readable_logo(bytes: &[u8]) -> Option<(&'static str, Vec<u8>)> {
     image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
         .is_ok()
         .then(|| ("image/png", bytes.to_vec()))
+}
+
+/// A stored logo with its text as outlines: one uploaded before that was done on upload still has
+/// live text, which a JPEG would be drawn without.
+fn outlined((mime, bytes): (String, Vec<u8>)) -> (String, Vec<u8>) {
+    if mime != "image/svg+xml" {
+        return (mime, bytes);
+    }
+    let bytes = readable_logo(&bytes).map_or(bytes, |(_, outlines)| outlines);
+    (mime, bytes)
 }
 
 /// A logo's width for a height of 1: from an SVG's size or a PNG's pixels.
@@ -1130,6 +1143,9 @@ pub(super) mod tests {
         let stored = String::from_utf8(stored).unwrap();
         assert!(stored.contains("<path") && !stored.contains("<text"));
         assert!(readable_logo(b"not a logo").is_none());
+        // One stored before uploads were outlined.
+        let (_, old) = outlined((mime.to_string(), svg.to_vec()));
+        assert!(!String::from_utf8(old).unwrap().contains("<text"));
     }
 
     #[test]

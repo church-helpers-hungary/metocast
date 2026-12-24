@@ -132,7 +132,8 @@ pub enum ClientError {
 pub struct ServerSettings {
     pub title_template: String,
     pub title_template_en: String,
-    pub event_images: EventImageSettings,
+    /// `None` when the server is older than these settings.
+    pub event_images: Option<EventImageSettings>,
     pub slide_folder: String,
     pub song_slide_folder: String,
 }
@@ -432,7 +433,7 @@ impl MetocastClient {
     pub async fn server_settings(&self) -> Result<ServerSettings, ClientError> {
         let template: TitleTemplate = self.get_json("api/settings/title-template").await?;
         let template_en = self.title_template_en().await?;
-        let event_images = self.get_json("api/settings/event-image").await?;
+        let event_images = known(self.get_json("api/settings/event-image").await)?;
         let slides: SlideFolder = self.get_json("api/settings/slide-folder").await?;
         let songs: SlideFolder = self.get_json("api/settings/song-slide-folder").await?;
         Ok(ServerSettings {
@@ -472,8 +473,10 @@ impl MetocastClient {
             },
         )
         .await?;
-        self.put_json("api/settings/event-image", &settings.event_images)
-            .await?;
+        if let Some(event_images) = &settings.event_images {
+            self.put_json("api/settings/event-image", event_images)
+                .await?;
+        }
         self.put_json(
             "api/settings/slide-folder",
             &SlideFolder {
@@ -1145,6 +1148,16 @@ impl MetocastClient {
     }
 }
 
+/// `None` for a route an older server doesn't have: it answers 404, or its UI's page.
+fn known<T>(answer: Result<T, ClientError>) -> Result<Option<T>, ClientError> {
+    match answer {
+        Ok(value) => Ok(Some(value)),
+        Err(ClientError::Http { status, .. }) if status == StatusCode::NOT_FOUND => Ok(None),
+        Err(ClientError::Decode(error)) if error.is_syntax() => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConnectionState {
     Connecting,
@@ -1338,6 +1351,24 @@ mod tests {
         let token = AuthToken::new("super-secret").unwrap();
         assert_eq!(format!("{token:?}"), "AuthToken([REDACTED])");
         assert!(!format!("{token:?}").contains("super-secret"));
+    }
+
+    #[test]
+    fn only_a_missing_route_counts_as_an_older_server() {
+        let decoded = |body: &str| {
+            known(serde_json::from_str::<EventImageSettings>(body).map_err(ClientError::from))
+        };
+        assert!(decoded("<!doctype html>").unwrap().is_none());
+        assert!(decoded(r#"{"sendToYoutube":false}"#).unwrap().is_some());
+        assert!(decoded(r#"{"sendToYoutube":"no"}"#).is_err());
+        let refused = |status| {
+            known::<()>(Err(ClientError::Http {
+                status,
+                message: None,
+            }))
+        };
+        assert!(refused(StatusCode::NOT_FOUND).unwrap().is_none());
+        assert!(refused(StatusCode::INTERNAL_SERVER_ERROR).is_err());
     }
 
     #[test]

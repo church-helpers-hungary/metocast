@@ -326,6 +326,8 @@ enum ServerCode {
         case "relogin_required": String(localized: "Sign-in expired")
         case "event_image_not_ready":
             String(localized: "The photo or font isn't downloaded yet. Save the event again later.")
+        case "event_image_timeout":
+            String(localized: "Sending it took too long. Save the event again to retry.")
         case "not_uploaded": String(localized: "This recording isn't on YouTube yet.")
         case "youtube_not_connected": String(localized: "YouTube isn't connected. Sign in under Settings → Connectors.")
         case "language_invalid": String(localized: "That isn't a language code.")

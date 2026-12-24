@@ -3,6 +3,8 @@
 //! shows the same picture and it is never out of date, and sent to YouTube as the broadcast's
 //! thumbnail.
 
+use std::time::Duration;
+
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -29,6 +31,9 @@ const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 720;
 /// 8K.
 const LARGEST: u32 = 7680;
+/// For drawing and sending a thumbnail, downloads included: broadcasts are scheduled one by one, so
+/// a stalled connection here would hold up the others.
+const SEND_TIMEOUT: Duration = Duration::from_secs(60);
 const PHOTO_WIDTH: u32 = 420;
 const LEFT: f64 = 64.0;
 /// The width text may take on the panel, and across the plain image.
@@ -363,7 +368,7 @@ pub async fn send_to_youtube(
         note(&state.pool, event.id, "imageHash", None).await?;
         return note(&state.pool, event.id, "imageError", None).await;
     }
-    let sent = async {
+    let send = async {
         let (svg, is_final) = compose(state, image_of(event))
             .await
             .map_err(anyhow::Error::msg)?;
@@ -385,8 +390,10 @@ pub async fn send_to_youtube(
             youtube::set_thumbnail(&token, broadcast_id, jpeg).await?;
         }
         anyhow::Ok(hash)
-    }
-    .await;
+    };
+    let sent = tokio::time::timeout(SEND_TIMEOUT, send)
+        .await
+        .unwrap_or_else(|_| Err(anyhow::anyhow!("event_image_timeout")));
     match sent {
         Ok(hash) => {
             note(&state.pool, event.id, "imageHash", Some(&hash)).await?;

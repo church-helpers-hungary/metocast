@@ -74,7 +74,7 @@ const REST: &[(&str, &str, &str, &str)] = &[
     ("GET", "/events", "events.list", "List service events"),
     ("POST", "/events", "events.create", "Create a service event; it starts with the default Order of Service (welcome, songs, Lekció, Textus, preaching, announcements). Then look at its image with events_image_get"),
     ("GET", "/events/{id}", "events.get", "Read one service event"),
-    ("PUT", "/events/{id}", "events.update", "Update a service event; a Lekció or Textus set or changed here gets a step in its Order of Service if it has none"),
+    ("PUT", "/events/{id}", "events.update", "Update a service event; a Lekció or Textus set or changed here gets a step in its Order of Service if it has none. `title` and `date_time` are always needed; any other field left out keeps its value"),
     ("DELETE", "/events/{id}", "events.delete", "Delete a service event"),
     ("POST", "/events/{id}/stream/{platform}/start", "events.stream.start", "Take the event's YouTube or Facebook broadcast live now"),
     ("POST", "/events/{id}/stream/{platform}/stop", "events.stream.stop", "End the event's live YouTube or Facebook broadcast"),

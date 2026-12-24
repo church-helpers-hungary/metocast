@@ -275,11 +275,11 @@ fn handwritten() -> Value {
                 },
                 "CreateEventRequest": {
                     "type": "object",
-                    "description": "Request body for creating or fully replacing an event. Field names are **snake_case**.",
+                    "description": "Request body for creating or updating an event. On update, a field left out keeps its stored value. Field names are **snake_case**.",
                     "required": ["title", "date_time"],
                     "properties": {
                         "title":             { "type": "string", "example": "Sunday Morning Service" },
-                        "computed_title":    { "type": "string", "default": "", "description": "Composed title to publish to YouTube. Omit or leave empty to publish `title` instead." },
+                        "computed_title":    { "type": "string", "default": "", "description": "Composed title to publish to YouTube. Leave empty to publish `title` instead. Omitted on update, it is kept unless the title, date, speaker or readings change." },
                         "title_en":          { "type": "string", "description": "The English sermon title. Omitted on update keeps the stored one." },
                         "computed_title_en": { "type": "string", "description": "The English line published as the YouTube `en` title localization. Omitted on update keeps the stored one." },
                         "date_time":         { "type": "string", "format": "date-time", "description": "Scheduled date and time" },

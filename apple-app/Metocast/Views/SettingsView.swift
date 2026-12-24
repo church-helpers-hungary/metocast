@@ -296,23 +296,26 @@ private struct SlidesSettingsSection: View {
                     .multilineTextAlignment(.trailing)
                     .labelsHidden()
                 }
-                Picker("Event Image Style", selection: Binding(
-                    get: { current.imageStyle },
-                    set: { current.imageStyle = $0; binding.wrappedValue = current }
-                )) {
-                    // The standard style is the dark panel, so "as in Settings" has no meaning here.
-                    Text("Panel, Dark").tag(EventImageStyle.standard.rawValue)
-                    if current.imageStyle == EventImageStyle.panelDark.rawValue {
-                        Text("Panel, Dark").tag(EventImageStyle.panelDark.rawValue)
+                // Missing on a server older than event images.
+                if let imageStyle = current.imageStyle {
+                    Picker("Event Image Style", selection: Binding(
+                        get: { imageStyle },
+                        set: { current.imageStyle = $0; binding.wrappedValue = current }
+                    )) {
+                        // The standard style is the dark panel, so "as in Settings" has no meaning here.
+                        Text("Panel, Dark").tag(EventImageStyle.standard.rawValue)
+                        if imageStyle == EventImageStyle.panelDark.rawValue {
+                            Text("Panel, Dark").tag(EventImageStyle.panelDark.rawValue)
+                        }
+                        ForEach([EventImageStyle.panelLight, .plainLight, .plainDark], id: \.rawValue) {
+                            Text($0.title).tag($0.rawValue)
+                        }
                     }
-                    ForEach([EventImageStyle.panelLight, .plainLight, .plainDark], id: \.rawValue) {
-                        Text($0.title).tag($0.rawValue)
-                    }
+                    Toggle("Send Event Images to YouTube", isOn: Binding(
+                        get: { current.sendImagesToYoutube },
+                        set: { current.sendImagesToYoutube = $0; binding.wrappedValue = current }
+                    ))
                 }
-                Toggle("Send Event Images to YouTube", isOn: Binding(
-                    get: { current.sendImagesToYoutube },
-                    set: { current.sendImagesToYoutube = $0; binding.wrappedValue = current }
-                ))
                 LabeledContent("Bible Slides Folder") {
                     TextField("Bible Slides Folder", text: Binding(
                         get: { current.slideFolder },

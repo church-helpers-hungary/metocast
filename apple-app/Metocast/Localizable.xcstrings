@@ -11378,6 +11378,16 @@
         }
       }
     },
+    "Sending it took too long. Save the event again to retry." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Túl sokáig tartott a küldés. Mentsd el újra az eseményt az újrapróbáláshoz."
+          }
+        }
+      }
+    },
     "Bold Text" : {
       "localizations" : {
         "hu" : {

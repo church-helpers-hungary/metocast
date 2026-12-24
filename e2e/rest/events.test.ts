@@ -75,6 +75,29 @@ describe.skipIf(!isLive)('Events REST API', () => {
     expect(res.body.title).toBe('E2E Test Event (updated)');
   });
 
+  it('PUT keeps what is left out, so a style change wipes nothing', async () => {
+    const url = `/api/events/${createdEventId}`;
+    const base = { title: 'Kept', date_time: '2027-07-11T08:00:00.000Z' };
+    const composed = { speaker: 'Minta Péter', computed_title: '2027.07.11 Kept' };
+    await apiClient.put(url, {
+      ...base,
+      ...composed,
+      description: 'Stays',
+      auto_upload_enabled: true,
+    });
+    const kept = await apiClient.put(url, { ...base, image_style: 'plain-light' });
+    expect(kept.body).toMatchObject({
+      speaker: 'Minta Péter',
+      description: 'Stays',
+      autoUploadEnabled: true,
+      computedTitle: '2027.07.11 Kept',
+      imageStyle: 'plain-light',
+    });
+    // An empty value still clears, and a composed title doesn't outlive what it was made from.
+    const cleared = await apiClient.put(url, { ...base, speaker: '' });
+    expect(cleared.body).toMatchObject({ speaker: '', description: 'Stays', computedTitle: '' });
+  });
+
   it('DELETE /api/events/:id → 204', async () => {
     expect(createdEventId).toBeDefined();
     const res = await apiClient.delete(`/api/events/${createdEventId}`);

@@ -1300,8 +1300,9 @@ pub struct ServerSettingsRecord {
     pub title_template: String,
     /// The template of the English YouTube title.
     pub title_template_en: String,
-    /// The style of every event image that doesn't choose its own.
-    pub image_style: String,
+    /// The style of every event image that doesn't choose its own; `None` when the server is older
+    /// than event images.
+    pub image_style: Option<String>,
     pub send_images_to_youtube: bool,
     /// Where `Generate Slides` writes an event's Bible decks.
     pub slide_folder: String,
@@ -2292,8 +2293,13 @@ impl AppleClient {
         Ok(ServerSettingsRecord {
             title_template: settings.title_template,
             title_template_en: settings.title_template_en,
-            image_style: settings.event_images.style.as_str().to_string(),
-            send_images_to_youtube: settings.event_images.send_to_youtube,
+            image_style: settings
+                .event_images
+                .as_ref()
+                .map(|images| images.style.as_str().to_string()),
+            send_images_to_youtube: settings
+                .event_images
+                .is_some_and(|images| images.send_to_youtube),
             slide_folder: settings.slide_folder,
             song_slide_folder: settings.song_slide_folder,
         })
@@ -2315,10 +2321,10 @@ impl AppleClient {
         let settings = metocast_client::ServerSettings {
             title_template: settings.title_template,
             title_template_en: settings.title_template_en,
-            event_images: EventImageSettings {
+            event_images: settings.image_style.map(|style| EventImageSettings {
                 send_to_youtube: settings.send_images_to_youtube,
-                style: ImageStyle::parse(&settings.image_style),
-            },
+                style: ImageStyle::parse(&style),
+            }),
             slide_folder: settings.slide_folder,
             song_slide_folder: settings.song_slide_folder,
         };

@@ -65,7 +65,10 @@ struct EventImagePreview: View {
             do {
                 // The first picture comes at once; a newer edit cancels the wait.
                 if jpeg != nil { try await Task.sleep(for: .milliseconds(400)) }
-                jpeg = try await session.eventImage(image)
+                let picture = try await session.eventImage(image)
+                // A request that a newer edit replaced still answers, and may do so last.
+                try Task.checkCancellation()
+                jpeg = picture
                 failure = nil
             } catch {
                 if !Task.isCancelled { failure = error.metocastMessage }

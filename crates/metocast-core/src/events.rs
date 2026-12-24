@@ -313,6 +313,7 @@ pub struct CreateBibleReference {
     pub verses: Option<serde_json::Value>,
 }
 
+/// Also an update's body, where a field left out keeps its stored value.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateEvent {
     pub title: String,
