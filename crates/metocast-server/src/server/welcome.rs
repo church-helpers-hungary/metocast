@@ -392,17 +392,23 @@ fn prepare_photo(bytes: &[u8], top_right: bool) -> Result<String, String> {
     Ok(uri)
 }
 
+/// An uploaded SVG logo. Files it links to are ignored: usvg would otherwise read any path on this
+/// computer that the logo names, `/dev/zero` included.
+fn parse_logo(bytes: &[u8]) -> Result<usvg::Tree, usvg::Error> {
+    let mut options = usvg::Options::default();
+    options.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    usvg::Tree::from_data(bytes, &options)
+}
+
 /// A logo's width for a height of 1: from an SVG's size or a PNG's pixels.
 fn logo_aspect(mime: &str, bytes: &[u8]) -> f64 {
     let size = if mime == "image/svg+xml" {
-        usvg::Tree::from_data(bytes, &usvg::Options::default())
-            .ok()
-            .map(|tree| {
-                (
-                    f64::from(tree.size().width()),
-                    f64::from(tree.size().height()),
-                )
-            })
+        parse_logo(bytes).ok().map(|tree| {
+            (
+                f64::from(tree.size().width()),
+                f64::from(tree.size().height()),
+            )
+        })
     } else {
         image::load_from_memory(bytes)
             .ok()
@@ -948,7 +954,7 @@ pub async fn get_logo(State(state): State<AppState>) -> impl IntoResponse {
 
 /// Takes a PNG (kept as sent, so transparency survives) or an SVG.
 pub async fn put_logo(State(state): State<AppState>, body: Bytes) -> impl IntoResponse {
-    let mime = if usvg::Tree::from_data(&body, &usvg::Options::default()).is_ok() {
+    let mime = if parse_logo(&body).is_ok() {
         "image/svg+xml"
     } else if image::load_from_memory_with_format(&body, image::ImageFormat::Png).is_ok() {
         "image/png"
@@ -992,6 +998,22 @@ async fn remove(pool: &PgPool, name: &str) -> axum::response::Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_logo_cannot_open_files_on_the_server() {
+        let path = std::env::temp_dir().join(format!("metocast-logo-{}.png", uuid::Uuid::new_v4()));
+        image::RgbImage::new(1, 1).save(&path).unwrap();
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><image href="{}" width="1" height="1"/></svg>"#,
+            path.display()
+        );
+        let opened = usvg::Tree::from_data(svg.as_bytes(), &usvg::Options::default()).unwrap();
+        let logo = parse_logo(svg.as_bytes()).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(opened.root().has_children(), "usvg opens the file itself");
+        assert!(!logo.root().has_children());
+        assert_eq!(logo_aspect("image/svg+xml", svg.as_bytes()), 2.0);
+    }
 
     /// A default photo or font from this checkout, as the server would download it.
     fn repo_bytes(download: &Download) -> Vec<u8> {
