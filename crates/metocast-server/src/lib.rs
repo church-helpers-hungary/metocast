@@ -49,10 +49,6 @@ pub trait Host: Send + Sync {
         Err(HostError::Unavailable)
     }
 
-    fn caption_logo(&self) -> Result<Option<String>, HostError> {
-        Err(HostError::Unavailable)
-    }
-
     fn application_log(&self) -> Result<ApplicationLog, HostError> {
         Err(HostError::Unavailable)
     }

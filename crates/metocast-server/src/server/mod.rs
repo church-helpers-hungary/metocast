@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod broadcast;
 pub mod caption;
+pub mod event_image;
 pub mod mcp;
 pub mod mcp_content;
 pub mod openapi;
@@ -803,6 +804,12 @@ pub async fn build_and_serve(options: ServerOptions) -> anyhow::Result<()> {
             get(routes::get_title_template_en).put(routes::set_title_template_en),
         )
         .route(
+            "/settings/event-image",
+            get(event_image::get_settings).put(event_image::put_settings),
+        )
+        .route("/events/image", post(event_image::draft_route))
+        .route("/events/{id}/image", get(event_image::saved_route))
+        .route(
             "/events/translate-title",
             post(title_translation::translate_title_route),
         )
@@ -1088,6 +1095,13 @@ pub async fn build_and_serve(options: ServerOptions) -> anyhow::Result<()> {
                 .delete(welcome::delete_logo)
                 .layer(axum::extract::DefaultBodyLimit::max(5 * 1024 * 1024)),
         )
+        .route(
+            "/presenter/welcome/logo-on-light",
+            get(welcome::get_logo_on_light)
+                .put(welcome::put_logo_on_light)
+                .delete(welcome::delete_logo_on_light)
+                .layer(axum::extract::DefaultBodyLimit::max(5 * 1024 * 1024)),
+        )
         // OAuth routes are UI-initiated (generate a login URL, log out), so they
         // sit inside the auth layer. Merging them here also puts them under `/api`
         // with everything else in this router: a client asks for
@@ -1113,7 +1127,7 @@ pub async fn build_and_serve(options: ServerOptions) -> anyhow::Result<()> {
     let mut app = Router::new()
         .route("/health", get(|| async { axum::http::StatusCode::OK }))
         .route("/caption", get(caption::caption_handler))
-        .route("/caption/logo", get(caption::caption_logo_handler))
+        .route("/caption/logo", get(welcome::get_logo_on_light))
         .route("/openapi.json", get(openapi::serve_spec))
         .route("/docs", get(openapi::serve_docs))
         .route("/ws", get(websocket::ws_handler))

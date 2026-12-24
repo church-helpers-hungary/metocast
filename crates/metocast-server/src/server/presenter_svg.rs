@@ -1220,6 +1220,21 @@ pub(crate) fn render_frame(svg: &str, width: u32, height: u32) -> Result<Vec<u8>
         return Ok(cached);
     }
 
+    let jpeg = draw_jpeg(svg, width, height)?;
+    if let Ok(mut map) = FRAME_CACHE
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+    {
+        if map.len() >= 32 {
+            map.clear();
+        }
+        map.insert(key, jpeg.clone());
+    }
+    Ok(jpeg)
+}
+
+/// An SVG drawn as a JPEG at any size, fitted and centred on black, and not cached.
+pub(crate) fn draw_jpeg(svg: &str, width: u32, height: u32) -> Result<Vec<u8>, String> {
     let tree = usvg::Tree::from_data(svg.as_bytes(), &usvg::Options::default())
         .map_err(|e| format!("the slide's SVG doesn't parse: {e}"))?;
     let size = tree.size();
@@ -1245,15 +1260,6 @@ pub(crate) fn render_frame(svg: &str, width: u32, height: u32) -> Result<Vec<u8>
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, MEDIA_JPEG_QUALITY)
         .encode(&rgb, width, height, image::ExtendedColorType::Rgb8)
         .map_err(|e| format!("the frame can't be encoded: {e}"))?;
-    if let Ok(mut map) = FRAME_CACHE
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-    {
-        if map.len() >= 32 {
-            map.clear();
-        }
-        map.insert(key, jpeg.clone());
-    }
     Ok(jpeg)
 }
 

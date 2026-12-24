@@ -1,7 +1,9 @@
 import { apiFetch } from './client.js';
 import {
+  EventImageSettingsSchema,
   TitleTemplateSchema,
   SlideFolderSchema,
+  type EventImageSettings,
   type TitleTemplate,
   type SlideFolder,
 } from '../schemas/settings.js';
@@ -50,5 +52,16 @@ export function setSlideFolder(path: string): Promise<SlideFolder> {
   return apiFetch('/api/settings/slide-folder', SlideFolderSchema, {
     method: 'PUT',
     body: { path },
+  });
+}
+
+export function getEventImageSettings(): Promise<EventImageSettings> {
+  return apiFetch('/api/settings/event-image', EventImageSettingsSchema);
+}
+
+export function setEventImageSettings(settings: EventImageSettings): Promise<EventImageSettings> {
+  return apiFetch('/api/settings/event-image', EventImageSettingsSchema, {
+    method: 'PUT',
+    body: settings,
   });
 }

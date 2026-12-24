@@ -136,6 +136,20 @@ describe.skipIf(!isLive)('MCP server', () => {
     expect([...byName.keys()].some((n) => n.includes('secrets'))).toBe(false);
   });
 
+  it('shows an agent the picture of an event image, also in read-only mode', async () => {
+    await setConfig({ enabled: true, readOnly: true });
+    const res = await rpc('tools/call', {
+      name: 'events_image_preview',
+      arguments: { body: { title: 'Az élet kenyere', dateTime: '2027-07-11T08:00:00Z' } },
+    });
+    await setConfig({ enabled: true, readOnly: false });
+    const content = (
+      res.body?.result?.content as { type: string; mimeType: string; data: string }[]
+    )[0];
+    expect(content).toMatchObject({ type: 'image', mimeType: 'image/jpeg' });
+    expect(Buffer.from(content?.data ?? '', 'base64').readUInt16BE(0)).toBe(0xffd8);
+  });
+
   it('shows the session in clients.list', async () => {
     const init = await rpc('initialize', { clientInfo: { name: 'e2e-visible' } });
     const clients = await call('clients_list');

@@ -771,6 +771,20 @@ final class MetocastSession {
         try await client.removeWelcomeLogo()
     }
 
+    /// The logo's version for light backgrounds.
+    func setLogoOnLight(_ data: Data) async throws {
+        try await client.setLogoOnLight(bytes: data)
+    }
+
+    func removeLogoOnLight() async throws {
+        try await client.removeLogoOnLight()
+    }
+
+    /// The image an event with these fields would have: a JPEG, or the SVG.
+    func eventImage(_ image: EventImageRecord, width: UInt32 = 1280, svg: Bool = false) async throws -> Data {
+        try await client.eventImage(image: image, width: width, svg: svg)
+    }
+
     /// An event's Order of Service, in order.
     func order(eventId: String) async throws -> [OrderItemRecord] {
         try await client.eventOrder(id: eventId)

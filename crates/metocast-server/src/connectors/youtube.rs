@@ -1380,6 +1380,25 @@ async fn youtube_call(request: reqwest::RequestBuilder) -> anyhow::Result<serde_
     )
 }
 
+/// Sets a video's thumbnail; a broadcast's id is its video's. YouTube refuses with `forbidden` on
+/// a channel that isn't verified for custom thumbnails.
+pub async fn set_thumbnail(
+    access_token: &str,
+    video_id: &str,
+    jpeg: Vec<u8>,
+) -> anyhow::Result<()> {
+    youtube_call(
+        reqwest::Client::new()
+            .post("https://www.googleapis.com/upload/youtube/v3/thumbnails/set")
+            .query(&[("videoId", video_id), ("uploadType", "media")])
+            .bearer_auth(access_token)
+            .header(reqwest::header::CONTENT_TYPE, "image/jpeg")
+            .body(jpeg),
+    )
+    .await?;
+    Ok(())
+}
+
 /// The broadcasts' states, normalized by [`super::broadcast_status`]; one call (1 quota unit)
 /// for up to 50 ids. A broadcast YouTube no longer knows is missing from the map.
 pub async fn broadcast_statuses(

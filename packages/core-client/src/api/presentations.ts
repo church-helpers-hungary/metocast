@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { coreConfig } from '../config.js';
 import { PptFileSchema } from '../schemas/ws-messages.js';
 import type { PptFolder, PptFile, KeynoteStatus } from '../schemas/ws-messages.js';
-import { apiFetch as typedApiFetch } from './client.js';
+import { apiFetch as typedApiFetch, apiPutFile } from './client.js';
 
 const SongPresentationResultSchema = z.object({
   filePath: z.string(),
@@ -155,6 +155,8 @@ export const WelcomeSettingsSchema = z.object({
   /** The language the date is written in. */
   language: z.enum(['hu', 'en']),
   hasLogo: z.boolean(),
+  /** Whether the logo's version for light backgrounds was uploaded. */
+  hasLogoOnLight: z.boolean().default(false),
   /** Months (1–12) whose photo was replaced by an upload. */
   replacedPhotos: z.array(z.number().int().min(1).max(12)),
 });
@@ -173,4 +175,9 @@ export function setWelcomeSettings(
     method: 'PUT',
     body: settings,
   });
+}
+
+/** The logo for light backgrounds (light event images, the OBS caption bar): a PNG or an SVG. */
+export function setLogoOnLight(file: Blob): Promise<void> {
+  return apiPutFile('/api/presenter/welcome/logo-on-light', file);
 }

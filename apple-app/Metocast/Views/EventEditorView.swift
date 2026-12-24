@@ -35,6 +35,8 @@ struct EventEditorView: View {
     @State private var summary: String
     @State private var privacy: String
     @State private var autoUpload: Bool
+    @State private var imageStyle: String
+    @State private var sendsImage: Bool
     @State private var template = MetocastSession.defaultTitleTemplate
     @State private var isSaving = false
     @State private var error: String?
@@ -65,6 +67,8 @@ struct EventEditorView: View {
         _summary = State(initialValue: event?.description ?? "")
         _privacy = State(initialValue: event?.connections.first { $0.platform == "youtube" }?.privacyStatus ?? "public")
         _autoUpload = State(initialValue: event?.autoUploadEnabled ?? true)
+        _imageStyle = State(initialValue: event?.imageStyle ?? EventImageStyle.standard.rawValue)
+        _sendsImage = State(initialValue: event?.youtubeImageEnabled ?? true)
     }
 
     private var textusLookup: Lookup { Lookup(translation: textusTranslation, reference: textus.trimmingCharacters(in: .whitespaces)) }
@@ -188,6 +192,18 @@ struct EventEditorView: View {
                 Text("Bible")
             } footer: {
                 Text("UF and RUF (v2) come from our own Bible API. The other translations come from szentiras.eu and need its API key under Connectors.")
+            }
+            if let session = model.session {
+                EventImageSection(
+                    session: session,
+                    image: EventImageRecord(
+                        title: title, speaker: speaker, dateTime: date.ISO8601Format(),
+                        textus: textus, leckio: leckio, style: imageStyle
+                    ),
+                    style: $imageStyle,
+                    sendsToYouTube: $sendsImage,
+                    notSent: event?.imageError
+                )
             }
             Section {
                 TextField("Description", text: $summary, axis: .vertical)
@@ -382,6 +398,8 @@ struct EventEditorView: View {
                 speaker: speaker.trimmingCharacters(in: .whitespaces),
                 description: summary.trimmingCharacters(in: .whitespacesAndNewlines),
                 autoUploadEnabled: autoUpload,
+                youtubeImageEnabled: sendsImage,
+                imageStyle: imageStyle,
                 youtubePrivacy: privacy,
                 bibleReferences: references
             )
@@ -584,6 +602,8 @@ struct EventReadingSection: View {
                 speaker: event.speaker,
                 description: event.description,
                 autoUploadEnabled: event.autoUploadEnabled,
+                youtubeImageEnabled: event.youtubeImageEnabled,
+                imageStyle: event.imageStyle,
                 youtubePrivacy: event.connections.first { $0.platform == "youtube" }?.privacyStatus ?? "public",
                 bibleReferences: [BibleReferenceRecord(referenceType: type, reference: key, translation: translation, verses: verses)]
             )

@@ -106,7 +106,8 @@ private struct WelcomeScreenSection: View {
         "en": ("Welcome.", "The Lord bless you and keep you!"),
     ]
 
-    /// What the file picker is choosing for: a photo (1–12) or the logo (0).
+    /// What the file picker is choosing for: a photo (1–12), the logo (0) or its version for
+    /// light backgrounds (13).
     private struct ImportTarget: Identifiable {
         let number: UInt32
         var id: UInt32 { number }
@@ -146,6 +147,20 @@ private struct WelcomeScreenSection: View {
                         }
                     }
                 }
+                LabeledContent("Logo for Light Backgrounds") {
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text(settings.hasLogoOnLight ? "Custom" : "Default").foregroundStyle(.secondary)
+                            if settings.hasLogoOnLight {
+                                Button("Reset to Default") { Task { await change { try await session.removeLogoOnLight() } } }
+                                    .buttonStyle(.glass)
+                            }
+                            Button("Replace…") { pick(ImportTarget(number: 13)) }
+                                .buttonStyle(.glassProminent)
+                        }
+                    }
+                }
+                .help("Shown on light event images and the OBS caption bar")
             } else {
                 ProgressView()
             }
@@ -159,7 +174,7 @@ private struct WelcomeScreenSection: View {
         }
         .fileImporter(
             isPresented: $importing,
-            allowedContentTypes: importTarget?.number == 0 ? [.png, .svg] : [.image]
+            allowedContentTypes: importTarget.map { [0, 13].contains($0.number) } == true ? [.png, .svg] : [.image]
         ) { result in
             guard let target = importTarget else { return }
             Task { await upload(result, to: target.number) }
@@ -304,6 +319,8 @@ private struct WelcomeScreenSection: View {
             let data = try Data(contentsOf: url)
             if number == 0 {
                 await change { try await session.setWelcomeLogo(data) }
+            } else if number == 13 {
+                await change { try await session.setLogoOnLight(data) }
             } else {
                 await change(photo: number) { try await session.replaceWelcomePhoto(number, with: data) }
             }
@@ -532,13 +549,13 @@ private struct ConnectedDevicesSection: View {
 }
 
 #if os(macOS)
-private typealias PlatformImage = NSImage
-private extension Image {
+typealias PlatformImage = NSImage
+extension Image {
     init(platformImage: NSImage) { self.init(nsImage: platformImage) }
 }
 #else
-private typealias PlatformImage = UIImage
-private extension Image {
+typealias PlatformImage = UIImage
+extension Image {
     init(platformImage: UIImage) { self.init(uiImage: platformImage) }
 }
 #endif

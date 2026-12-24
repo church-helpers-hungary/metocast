@@ -31,16 +31,6 @@ impl Host for TauriHost {
             }))
     }
 
-    fn caption_logo(&self) -> Result<Option<String>, HostError> {
-        let store = self
-            .0
-            .store("caption-settings.json")
-            .map_err(|error| HostError::Failed(error.to_string()))?;
-        Ok(store
-            .get("svgLogo")
-            .and_then(|value| value.as_str().map(String::from)))
-    }
-
     fn application_log(&self) -> Result<ApplicationLog, HostError> {
         let path = crate::logging::ensure_application_log(&self.0).map_err(HostError::Failed)?;
         let content = crate::logging::read_application_log(&self.0).map_err(HostError::Failed)?;
@@ -83,6 +73,13 @@ pub async fn start_from_app_runtime(
         })
         .unwrap_or_default();
 
+    let seed_caption_logo = app.store("caption-settings.json").ok().and_then(|store| {
+        store
+            .get("svgLogo")
+            .and_then(|value| value.as_str().map(String::from))
+            .filter(|svg| !svg.trim().is_empty())
+    });
+
     let mut options = {
         let runtime = app_runtime.read().await;
         let mut options = metocast_server::runtime::CoreOptions::new(
@@ -110,5 +107,6 @@ pub async fn start_from_app_runtime(
         options
     };
     options.seed_configs = seed_configs;
+    options.seed_caption_logo = seed_caption_logo;
     metocast_server::runtime::start(options).await
 }

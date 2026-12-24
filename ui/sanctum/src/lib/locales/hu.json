@@ -1136,5 +1136,38 @@
       "no_live_transcript": "A felvétel alatt nem futott élő átirat.",
       "recording_start_unknown": "Nem állapítható meg, mikor készült a felvétel, ezért az átirat nem illeszthető hozzá. Adjon hozzá feliratfájlt."
     }
+  },
+  "eventImage": {
+    "section": "Esemény képe",
+    "hint": "YouTube-indexkép",
+    "alt": "Az esemény képének előnézete",
+    "style": "Stílus",
+    "styles": {
+      "default": "A beállítások szerint",
+      "settingsDefault": "Panel, sötét (alap)",
+      "panel-dark": "Panel, sötét",
+      "panel-light": "Panel, világos",
+      "plain-light": "Egyszerű, világos",
+      "plain-dark": "Egyszerű, sötét"
+    },
+    "send": "Legyen ez a YouTube-indexkép",
+    "sendHint": "Ütemezéskor küldjük el, és újra, ha a kép változik",
+    "sendAllHint": "Eseményenként kikapcsolható",
+    "failed": "A képet nem sikerült megrajzolni",
+    "notSent": "A YouTube nem fogadta el a képet: {reason}",
+    "errors": {
+      "event_image_timeout": "túl sokáig tartott a küldés. Mentsd el újra az eseményt az újrapróbáláshoz.",
+      "event_image_not_ready": "a fotó vagy a betűtípus még nem töltődött le. Mentsd el később újra az eseményt.",
+      "not_authenticated": "nincs bejelentkezve YouTube-fiók."
+    },
+    "sizes": {
+      "jpeg": "JPEG",
+      "large": "JPEG, 8K",
+      "svg": "SVG"
+    },
+    "download": "Letöltés",
+    "sampleTitle": "Az élet kenyere",
+    "saved": "Képbeállítások elmentve",
+    "save": "Mentés"
   }
 }

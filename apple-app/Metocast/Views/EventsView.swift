@@ -89,6 +89,8 @@ struct EventDetailView: View {
     @State private var summaryText = ""
     @State private var privacy = "public"
     @State private var autoUpload = true
+    @State private var imageStyle = EventImageStyle.standard.rawValue
+    @State private var sendsImage = true
     @State private var template = MetocastSession.defaultTitleTemplate
     @State private var templateEn = MetocastSession.defaultEnglishTitleTemplate
     @State private var jobs: [CronJobRecord]?
@@ -132,7 +134,7 @@ struct EventDetailView: View {
     }
 
     private var saveKey: String {
-        "\(title)|\(speaker)|\(date.timeIntervalSince1970)|\(summaryText)|\(autoUpload)|\(privacy)"
+        "\(title)|\(speaker)|\(date.timeIntervalSince1970)|\(summaryText)|\(autoUpload)|\(privacy)|\(imageStyle)|\(sendsImage)"
     }
 
     var body: some View {
@@ -214,6 +216,8 @@ struct EventDetailView: View {
                 abs(date.timeIntervalSince(event.date ?? .distantPast)) > 1 ||
                 summaryText.trimmingCharacters(in: .whitespacesAndNewlines) != event.description ||
                 autoUpload != event.autoUploadEnabled ||
+                imageStyle != event.imageStyle ||
+                sendsImage != event.youtubeImageEnabled ||
                 privacy != (event.connections.first { $0.platform == "youtube" }?.privacyStatus ?? "public")
 
             guard changed else { return }
@@ -267,6 +271,19 @@ struct EventDetailView: View {
             if let videoFailure {
                 Label(videoFailure, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
             }
+        }
+        if let session = model.session {
+            let reference = { (type: String) in event.bibleReferences.first { $0.referenceType == type }?.reference ?? "" }
+            EventImageSection(
+                session: session,
+                image: EventImageRecord(
+                    title: title, speaker: speaker, dateTime: date.ISO8601Format(),
+                    textus: reference("textus"), leckio: reference("leckio"), style: imageStyle
+                ),
+                style: $imageStyle,
+                sendsToYouTube: $sendsImage,
+                notSent: event.imageError
+            )
         }
         streamingSection(event)
         if let session = model.session {
@@ -401,6 +418,8 @@ struct EventDetailView: View {
         date = loaded.date ?? .now
         summaryText = loaded.description
         autoUpload = loaded.autoUploadEnabled
+        imageStyle = loaded.imageStyle
+        sendsImage = loaded.youtubeImageEnabled
         privacy = loaded.connections.first { $0.platform == "youtube" }?.privacyStatus ?? "public"
         isInitialized = true
     }
@@ -433,6 +452,8 @@ struct EventDetailView: View {
             speaker: speaker.trimmingCharacters(in: .whitespaces),
             description: summaryText.trimmingCharacters(in: .whitespacesAndNewlines),
             autoUploadEnabled: autoUpload,
+            youtubeImageEnabled: sendsImage,
+            imageStyle: imageStyle,
             youtubePrivacy: privacy,
             bibleReferences: event.bibleReferences
         )

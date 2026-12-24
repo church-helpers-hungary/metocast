@@ -75,6 +75,7 @@ fn handwritten() -> Value {
                         "churchName": { "type": "string", "maxLength": 120, "description": "Shown above the event's date at the bottom", "example": "Nyíregyházi Metodista Gyülekezet" },
                         "language": { "type": "string", "enum": ["hu", "en"], "description": "The language the date is written in: 2026. október 25. vasárnap, or Sunday, October 25, 2026", "example": "hu" },
                         "hasLogo": { "type": "boolean", "readOnly": true },
+                        "hasLogoOnLight": { "type": "boolean", "readOnly": true, "description": "Whether the logo's version for light backgrounds was uploaded" },
                         "replacedPhotos": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 12 }, "readOnly": true, "description": "Months whose photo was replaced by an upload" }
                     }
                 },
@@ -174,6 +175,28 @@ fn handwritten() -> Value {
                         }
                     }
                 },
+                "ImageStyle": { "type": "string", "enum": ["default", "panel-dark", "panel-light", "plain-light", "plain-dark"], "description": "`panel-*`: the text on a panel beside the month's photo. `plain-*`: large type without a photo. `default`: for an event, the style in the settings; in the settings, `panel-dark`. `panel` and `plain` are accepted for `panel-dark` and `plain-light`.", "default": "default" },
+                "EventImage": {
+                    "type": "object",
+                    "description": "What an event's image shows. Empty fields are left out of the picture.",
+                    "required": ["title", "dateTime"],
+                    "properties": {
+                        "title":    { "type": "string", "maxLength": 500, "example": "Az élet kenyere" },
+                        "speaker":  { "type": "string", "maxLength": 500, "example": "Minta Péter" },
+                        "dateTime": { "type": "string", "format": "date-time", "description": "Its month picks the photo" },
+                        "textus":   { "type": "string", "maxLength": 500, "example": "János 6,35–51" },
+                        "leckio":   { "type": "string", "maxLength": 500, "example": "2Mózes 16,1–15" },
+                        "style":    { "$ref": "#/components/schemas/ImageStyle" }
+                    }
+                },
+                "EventImageSettings": {
+                    "type": "object",
+                    "required": ["sendToYoutube"],
+                    "properties": {
+                        "sendToYoutube": { "type": "boolean", "default": true, "description": "Send each event's image to YouTube as the broadcast's thumbnail" },
+                        "style": { "$ref": "#/components/schemas/ImageStyle" }
+                    }
+                },
                 "TitleTemplateEn": {
                     "type": "object",
                     "description": "Template for the English YouTube title, with the same syntax as `TitleTemplate`. `{title}` is the event's `titleEn`.",
@@ -226,6 +249,8 @@ fn handwritten() -> Value {
                         "speaker":          { "type": "string", "example": "Pastor Smith" },
                         "description":      { "type": "string" },
                         "autoUploadEnabled":{ "type": "boolean" },
+                        "youtubeImageEnabled": { "type": "boolean", "description": "Whether YouTube gets the event's image as the thumbnail. The YouTube connection's `extra.imageError` says why it was refused." },
+                        "imageStyle":       { "$ref": "#/components/schemas/ImageStyle" },
                         "connections":      { "type": "array", "items": { "$ref": "#/components/schemas/EventConnection" } },
                         "bibleReferences":  { "type": "array", "items": { "$ref": "#/components/schemas/BibleReference" } },
                         "createdAt":        { "type": "string", "format": "date-time" },
@@ -250,17 +275,19 @@ fn handwritten() -> Value {
                 },
                 "CreateEventRequest": {
                     "type": "object",
-                    "description": "Request body for creating or fully replacing an event. Field names are **snake_case**.",
+                    "description": "Request body for creating or updating an event. On update, a field left out keeps its stored value. Field names are **snake_case**.",
                     "required": ["title", "date_time"],
                     "properties": {
                         "title":             { "type": "string", "example": "Sunday Morning Service" },
-                        "computed_title":    { "type": "string", "default": "", "description": "Composed title to publish to YouTube. Omit or leave empty to publish `title` instead." },
+                        "computed_title":    { "type": "string", "default": "", "description": "Composed title to publish to YouTube. Leave empty to publish `title` instead. Omitted on update, it is kept unless the title, date, speaker or readings change." },
                         "title_en":          { "type": "string", "description": "The English sermon title. Omitted on update keeps the stored one." },
                         "computed_title_en": { "type": "string", "description": "The English line published as the YouTube `en` title localization. Omitted on update keeps the stored one." },
                         "date_time":         { "type": "string", "format": "date-time", "description": "Scheduled date and time" },
                         "speaker":           { "type": "string", "default": "" },
                         "description":       { "type": "string", "default": "" },
                         "auto_upload_enabled": { "type": "boolean", "default": false },
+                        "youtube_image_enabled": { "type": "boolean", "description": "Send the event's image to YouTube as the thumbnail. On for a new event; omitted on update keeps the stored choice." },
+                        "image_style": { "$ref": "#/components/schemas/ImageStyle" },
                         "bible_references":  {
                             "type": "array",
                             "description": "Bible readings for the event. Each entry has a type (textus or leckio). An empty reference string removes the existing entry.",
@@ -1506,6 +1533,64 @@ fn handwritten() -> Value {
                     }
                 }
             },
+            "/api/events/{id}/image": {
+                "get": {
+                    "tags": ["Events"],
+                    "summary": "An event's image",
+                    "description": "The picture YouTube gets as the broadcast's thumbnail: the logo, title, preacher, readings and date in the event's `imageStyle`. Drawn from the event as it is now.",
+                    "operationId": "getEventImage",
+                    "parameters": [
+                        { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+                        { "name": "format", "in": "query", "schema": { "type": "string", "enum": ["jpeg", "svg"], "default": "jpeg" }, "description": "`svg` has its text as outlines, so it needs no font and stays sharp at any size" },
+                        { "name": "width", "in": "query", "schema": { "type": "integer", "minimum": 320, "maximum": 7680, "default": 1280 }, "description": "The JPEG's width; the height is 9/16 of it. 7680 is 8K. The photo is stored at 1920×1080 and is enlarged above that" }
+                    ],
+                    "responses": {
+                        "200": { "description": "The image", "content": { "image/jpeg": { "schema": { "type": "string", "format": "binary" } }, "image/svg+xml": { "schema": { "type": "string" } } } },
+                        "400": { "description": "The width is out of range" },
+                        "401": { "description": "Unauthorized" },
+                        "404": { "description": "No such event" }
+                    }
+                }
+            },
+            "/api/events/image": {
+                "post": {
+                    "tags": ["Events"],
+                    "summary": "Preview an event's image",
+                    "description": "The image an event with these fields would have. It stores nothing: the event editor shows it while the event is being written.",
+                    "operationId": "previewEventImage",
+                    "parameters": [
+                        { "name": "format", "in": "query", "schema": { "type": "string", "enum": ["jpeg", "svg"], "default": "jpeg" }, "description": "`svg` has its text as outlines, so it needs no font and stays sharp at any size" },
+                        { "name": "width", "in": "query", "schema": { "type": "integer", "minimum": 320, "maximum": 7680, "default": 1280 }, "description": "The JPEG's width; the height is 9/16 of it. 7680 is 8K. The photo is stored at 1920×1080 and is enlarged above that" }
+                    ],
+                    "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventImage" } } } },
+                    "responses": {
+                        "200": { "description": "The image", "content": { "image/jpeg": { "schema": { "type": "string", "format": "binary" } }, "image/svg+xml": { "schema": { "type": "string" } } } },
+                        "400": { "description": "The text is longer than 500 characters, or the width is out of range" },
+                        "401": { "description": "Unauthorized" }
+                    }
+                }
+            },
+            "/api/settings/event-image": {
+                "get": {
+                    "tags": ["Settings"],
+                    "summary": "Get the event image settings",
+                    "operationId": "getEventImageSettings",
+                    "responses": {
+                        "200": { "description": "The settings, or the defaults when unset", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventImageSettings" } } } },
+                        "401": { "description": "Unauthorized" }
+                    }
+                },
+                "put": {
+                    "tags": ["Settings"],
+                    "summary": "Replace the event image settings",
+                    "operationId": "setEventImageSettings",
+                    "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventImageSettings" } } } },
+                    "responses": {
+                        "200": { "description": "The stored settings", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventImageSettings" } } } },
+                        "401": { "description": "Unauthorized" }
+                    }
+                }
+            },
             "/api/events/translate-title": {
                 "post": {
                     "tags": ["Events"],
@@ -2074,7 +2159,7 @@ fn handwritten() -> Value {
                 "put": {
                     "tags": ["Presenter"],
                     "summary": "Set the welcome screen's logo",
-                    "description": "The body is a PNG (transparency kept) or an SVG file, up to 5 MB. It shows top right on the welcome screen.",
+                    "description": "The body is a PNG (transparency kept) or an SVG file, up to 5 MB. It shows top left on the welcome screen and on dark event images. Text in an SVG is stored as outlines.",
                     "operationId": "setWelcomeLogo",
                     "requestBody": { "required": true, "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } },
                     "responses": {
@@ -2087,6 +2172,36 @@ fn handwritten() -> Value {
                     "tags": ["Presenter"],
                     "summary": "Remove the welcome screen's logo",
                     "operationId": "removeWelcomeLogo",
+                    "responses": { "204": { "description": "Removed" }, "401": { "description": "Unauthorized" } }
+                }
+            },
+            "/api/presenter/welcome/logo-on-light": {
+                "get": {
+                    "tags": ["Presenter"],
+                    "summary": "The logo for light backgrounds",
+                    "description": "Shown on light event images and the OBS caption bar, which reads it without a token at `/caption/logo`. Until one is uploaded: the welcome screen's uploaded logo, else the built-in logo with dark lettering.",
+                    "operationId": "getLogoOnLight",
+                    "responses": {
+                        "200": { "description": "The logo", "content": { "image/png": { "schema": { "type": "string", "format": "binary" } }, "image/svg+xml": { "schema": { "type": "string" } } } },
+                        "401": { "description": "Unauthorized" }
+                    }
+                },
+                "put": {
+                    "tags": ["Presenter"],
+                    "summary": "Set the logo for light backgrounds",
+                    "description": "The body is a PNG (transparency kept) or an SVG file, up to 5 MB.",
+                    "operationId": "setLogoOnLight",
+                    "requestBody": { "required": true, "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } },
+                    "responses": {
+                        "204": { "description": "Stored" },
+                        "400": { "description": "Not a PNG or SVG" },
+                        "401": { "description": "Unauthorized" }
+                    }
+                },
+                "delete": {
+                    "tags": ["Presenter"],
+                    "summary": "Remove the logo for light backgrounds",
+                    "operationId": "removeLogoOnLight",
                     "responses": { "204": { "description": "Removed" }, "401": { "description": "Unauthorized" } }
                 }
             },

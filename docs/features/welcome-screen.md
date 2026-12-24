@@ -79,6 +79,8 @@ Screen**:
   **Reset to Default** brings back the default one. A pencil mark shows which are replaced;
 - **Logo**: the church's logo is built in (_Default_). **Replace…** takes a PNG (transparency kept)
   or SVG; **Reset to Default** brings the built-in one back.
+- **Logo for Light Backgrounds**: the version light [event images](event-image.md) and the OBS caption bar
+  show. Until one is uploaded it is your logo, or the built-in one in dark lettering.
 
 The slide shows on every screen that shows slides: the web presenter (`/ui/sanctum/presenter`),
 the Mac and iPhone app's Presentation page, and the Raspberry Pi presenter receiver. The server
@@ -89,17 +91,18 @@ seconds to draw a full-screen photo itself.
 
 ## Entry points
 
-| Does                          | REST                                       | MCP tool                        |
-| ----------------------------- | ------------------------------------------ | ------------------------------- |
-| Read the settings             | `GET /api/presenter/welcome`               | `presenter_welcome_get`         |
-| Change the text or language   | `PUT /api/presenter/welcome`               | `presenter_welcome_set`         |
-| Get a month's photo (1–12)    | `GET /api/presenter/welcome/photos/{n}`    |                                 |
-| Preview a month's slide (SVG) | `GET /api/presenter/welcome/preview/{n}`   |                                 |
-| Replace a photo (image bytes) | `PUT /api/presenter/welcome/photos/{n}`    | `presenter_welcome_photo_set`   |
-| Reset a photo                 | `DELETE /api/presenter/welcome/photos/{n}` | `presenter_welcome_photo_reset` |
-| Get the logo                  | `GET /api/presenter/welcome/logo`          |                                 |
-| Replace the logo              | `PUT /api/presenter/welcome/logo`          | `presenter_welcome_logo_set`    |
-| Remove the logo               | `DELETE /api/presenter/welcome/logo`       | `presenter_welcome_logo_remove` |
+| Does                          | REST                                                        | MCP tool                                                                        |
+| ----------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Read the settings             | `GET /api/presenter/welcome`                                | `presenter_welcome_get`                                                         |
+| Change the text or language   | `PUT /api/presenter/welcome`                                | `presenter_welcome_set`                                                         |
+| Get a month's photo (1–12)    | `GET /api/presenter/welcome/photos/{n}`                     |                                                                                 |
+| Preview a month's slide (SVG) | `GET /api/presenter/welcome/preview/{n}`                    |                                                                                 |
+| Replace a photo (image bytes) | `PUT /api/presenter/welcome/photos/{n}`                     | `presenter_welcome_photo_set`                                                   |
+| Reset a photo                 | `DELETE /api/presenter/welcome/photos/{n}`                  | `presenter_welcome_photo_reset`                                                 |
+| Get the logo                  | `GET /api/presenter/welcome/logo`                           |                                                                                 |
+| Replace the logo              | `PUT /api/presenter/welcome/logo`                           | `presenter_welcome_logo_set`                                                    |
+| Remove the logo               | `DELETE /api/presenter/welcome/logo`                        | `presenter_welcome_logo_remove`                                                 |
+| Logo for light backgrounds    | `GET`, `PUT`, `DELETE /api/presenter/welcome/logo-on-light` | `presenter_welcome_logo_on_light_set`, `presenter_welcome_logo_on_light_remove` |
 
 The two MCP tools that replace an image take it as `path`, a file on the server's disk, for an
 agent on that computer, or as `data`, the file's bytes in base64, for one anywhere else. Pass one of

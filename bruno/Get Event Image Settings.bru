@@ -1,0 +1,21 @@
+meta {
+  name: Get Event Image Settings
+  type: http
+  seq: 95
+}
+
+get {
+  url: {{baseUrl}}/api/settings/event-image
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+}

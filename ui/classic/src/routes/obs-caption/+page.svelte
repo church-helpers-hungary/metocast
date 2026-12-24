@@ -2,11 +2,11 @@
   import { onMount } from 'svelte';
   import { toast } from 'svelte-sonner';
   import { _ } from 'svelte-i18n';
+  import { setLogoOnLight } from '@metocast/core-client';
   import { serverUrl, localNetworkUrl } from '$lib/stores/server-url.js';
   import {
     captionSettingsStore,
-    RESOLUTION_DIMENSIONS,
-    getCaptionHeight,
+    CAPTION_DIMENSIONS,
     type CaptionSettings,
   } from '@metocast/core-client/utils/caption-store';
 
@@ -26,23 +26,30 @@
     }
   });
 
-  function getOBSDimensions(): { width: number; height: number } {
-    const base = RESOLUTION_DIMENSIONS[settings.resolution];
-    if (settings.type === 'caption') {
-      return { width: base.width, height: getCaptionHeight('caption', settings.resolution) };
+  let logoVersion = $state(0);
+
+  /** Kept on the server, so it is saved at once. */
+  async function handleLogo(event: Event & { currentTarget: HTMLInputElement }) {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+    try {
+      await setLogoOnLight(file);
+      logoVersion += 1;
+      toast.success('Logo saved');
+    } catch (error) {
+      console.error('Failed to save the logo:', error);
+      toast.error('Failed to save the logo');
     }
-    return { width: base.width, height: base.height };
   }
 
   const baseUrl = $derived($localNetworkUrl || $serverUrl);
 
   const captionUrl = $derived(() => {
-    const query: Record<string, string> = { type: settings.type, resolution: settings.resolution };
-    if (settings.title) query['title'] = settings.title;
+    const query: Record<string, string> = { resolution: settings.resolution };
     if (settings.boldText) query['bold'] = settings.boldText;
     if (settings.lightText) query['light'] = settings.lightText;
     query['color'] = settings.color;
-    query['showLogo'] = settings.showLogo && settings.svgLogo ? 'true' : 'false';
+    query['showLogo'] = settings.showLogo ? 'true' : 'false';
     if (settings.logoAlt) query['alt'] = settings.logoAlt;
     return `${baseUrl}/caption?${new URLSearchParams(query).toString()}`;
   });
@@ -74,7 +81,7 @@
     }, 2000);
   }
 
-  const obsDims = $derived(getOBSDimensions());
+  const obsDims = $derived(CAPTION_DIMENSIONS[settings.resolution]);
   const previewScale = $derived(Math.min(1, 500 / obsDims.width));
   const scaledHeight = $derived(Math.round(obsDims.height * previewScale));
 </script>
@@ -105,26 +112,6 @@
             <option value="4k">4K (3840×2160)</option>
           </select>
         </div>
-
-        <div class="field">
-          <label for="caption-type">Caption Type</label>
-          <select id="caption-type" bind:value={settings.type}>
-            <option value="caption">Caption Bar</option>
-            <option value="preview">Preview Full Screen</option>
-          </select>
-        </div>
-
-        {#if settings.type === 'preview'}
-          <div class="field">
-            <label for="caption-title">Title</label>
-            <input
-              id="caption-title"
-              type="text"
-              bind:value={settings.title}
-              placeholder="Service title"
-            />
-          </div>
-        {/if}
 
         <div class="field">
           <label for="bold-text">Bold Text</label>
@@ -174,13 +161,13 @@
         {/if}
 
         <div class="field">
-          <label for="svg-logo">SVG Logo</label>
-          <textarea
-            id="svg-logo"
-            bind:value={settings.svgLogo}
-            rows={4}
-            placeholder="Paste SVG source here"
-          ></textarea>
+          <label for="logo-file">Logo (PNG or SVG, for a light background)</label>
+          <input
+            id="logo-file"
+            type="file"
+            accept="image/png,image/svg+xml"
+            onchange={handleLogo}
+          />
         </div>
 
         <div class="button-row">
@@ -197,7 +184,7 @@
         <div class="glass-card preview-card">
           <h2>Live Preview</h2>
           <div class="preview-container" style="height: {scaledHeight}px;">
-            {#key captionUrl()}
+            {#key `${captionUrl()}#${logoVersion}`}
               <iframe
                 title="Caption Preview"
                 src={captionUrl()}
@@ -304,8 +291,7 @@
   }
 
   input[type='text'],
-  select,
-  textarea {
+  select {
     padding: 0.375rem 0.625rem;
     border: 1px solid var(--input-border);
     border-radius: 0.375rem;
@@ -317,17 +303,10 @@
   }
 
   input[type='text']:focus,
-  select:focus,
-  textarea:focus {
+  select:focus {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
     border-color: var(--accent);
-  }
-
-  textarea {
-    resize: vertical;
-    font-family: monospace;
-    font-size: 0.75rem;
   }
 
   .button-row {

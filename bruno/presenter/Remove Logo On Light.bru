@@ -1,0 +1,21 @@
+meta {
+  name: Remove Logo On Light
+  type: http
+  seq: 10
+}
+
+delete {
+  url: {{baseUrl}}/api/presenter/welcome/logo-on-light
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+tests {
+  test("status is 204", function() {
+    expect(res.status).to.equal(204);
+  });
+}

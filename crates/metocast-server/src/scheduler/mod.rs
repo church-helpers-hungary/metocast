@@ -336,9 +336,11 @@ async fn pull_youtube_live(
                     sqlx::query("SET LOCAL app.skip_sync_notify = 'true'")
                         .execute(&mut *tx)
                         .await?;
+                    // Made in YouTube Studio, where it may have been given its own thumbnail.
                     let event_id: Uuid = sqlx::query_scalar(
-                        r#"INSERT INTO events (title, date_time, speaker, description, auto_upload_enabled)
-                        VALUES ($1, $2, '', '', false)
+                        r#"INSERT INTO events (title, date_time, speaker, description, auto_upload_enabled,
+                                               youtube_image_enabled)
+                        VALUES ($1, $2, '', '', false, false)
                         RETURNING id"#,
                     )
                     .bind(&title)

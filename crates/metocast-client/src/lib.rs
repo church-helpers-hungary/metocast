@@ -8,8 +8,9 @@ use metocast_core::{
     automations::{Automation, AutomationDraft, AutomationList, AutomationRun},
     connectors::ConnectorStatus,
     events::{
-        BiblePassage, CreateEvent, Event, EventOrder, EventSummary, OrderItem, SlideFolder,
-        TitleTemplate, TitleTemplateEn, TranslateTitle, TranslatedTitle, UpdateEvent,
+        BiblePassage, CreateEvent, Event, EventImage, EventImageSettings, EventOrder, EventSummary,
+        OrderItem, SlideFolder, TitleTemplate, TitleTemplateEn, TranslateTitle, TranslatedTitle,
+        UpdateEvent,
     },
     media::{
         AudioProbe, AudioProbeRequest, AudioRequest, MediaProbe, NudgeRequest, PreviewFrame,
@@ -131,6 +132,8 @@ pub enum ClientError {
 pub struct ServerSettings {
     pub title_template: String,
     pub title_template_en: String,
+    /// `None` when the server is older than these settings.
+    pub event_images: Option<EventImageSettings>,
     pub slide_folder: String,
     pub song_slide_folder: String,
 }
@@ -393,6 +396,29 @@ impl MetocastClient {
         self.get_json("api/settings/title-template-en").await
     }
 
+    /// The image an event with these fields would have: a JPEG `width` pixels wide, or the SVG.
+    pub async fn event_image(
+        &self,
+        image: &EventImage,
+        width: u32,
+        svg: bool,
+    ) -> Result<Vec<u8>, ClientError> {
+        let format = if svg { "svg" } else { "jpeg" };
+        let mut url = self.config.endpoint("api/events/image")?;
+        url.query_pairs_mut()
+            .append_pair("format", format)
+            .append_pair("width", &width.to_string());
+        let response = self
+            .response(
+                self.http
+                    .post(url)
+                    .bearer_auth(self.config.token.expose())
+                    .json(image),
+            )
+            .await?;
+        Ok(response.bytes().await?.to_vec())
+    }
+
     /// An English title for a Hungarian sermon title, from the server's OpenAI key.
     pub async fn translate_title(&self, title: &str) -> Result<String, ClientError> {
         let url = self.config.endpoint("api/events/translate-title")?;
@@ -407,11 +433,13 @@ impl MetocastClient {
     pub async fn server_settings(&self) -> Result<ServerSettings, ClientError> {
         let template: TitleTemplate = self.get_json("api/settings/title-template").await?;
         let template_en = self.title_template_en().await?;
+        let event_images = known(self.get_json("api/settings/event-image").await)?;
         let slides: SlideFolder = self.get_json("api/settings/slide-folder").await?;
         let songs: SlideFolder = self.get_json("api/settings/song-slide-folder").await?;
         Ok(ServerSettings {
             title_template: template.template,
             title_template_en: template_en.template,
+            event_images,
             slide_folder: slides.path,
             song_slide_folder: songs.path,
         })
@@ -445,6 +473,10 @@ impl MetocastClient {
             },
         )
         .await?;
+        if let Some(event_images) = &settings.event_images {
+            self.put_json("api/settings/event-image", event_images)
+                .await?;
+        }
         self.put_json(
             "api/settings/slide-folder",
             &SlideFolder {
@@ -1039,6 +1071,16 @@ impl MetocastClient {
         self.delete("api/presenter/welcome/logo").await
     }
 
+    /// Sets the logo's version for light backgrounds from a PNG or SVG file's bytes.
+    pub async fn set_logo_on_light(&self, bytes: Vec<u8>) -> Result<(), ClientError> {
+        self.put_bytes("api/presenter/welcome/logo-on-light", bytes)
+            .await
+    }
+
+    pub async fn remove_logo_on_light(&self) -> Result<(), ClientError> {
+        self.delete("api/presenter/welcome/logo-on-light").await
+    }
+
     async fn put_bytes(&self, path: &str, bytes: Vec<u8>) -> Result<(), ClientError> {
         let url = self.config.endpoint(path)?;
         self.response(
@@ -1103,6 +1145,16 @@ impl MetocastClient {
             }),
             _ => Ok(response),
         }
+    }
+}
+
+/// `None` for a route an older server doesn't have: it answers 404, or its UI's page.
+fn known<T>(answer: Result<T, ClientError>) -> Result<Option<T>, ClientError> {
+    match answer {
+        Ok(value) => Ok(Some(value)),
+        Err(ClientError::Http { status, .. }) if status == StatusCode::NOT_FOUND => Ok(None),
+        Err(ClientError::Decode(error)) if error.is_syntax() => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
@@ -1299,6 +1351,24 @@ mod tests {
         let token = AuthToken::new("super-secret").unwrap();
         assert_eq!(format!("{token:?}"), "AuthToken([REDACTED])");
         assert!(!format!("{token:?}").contains("super-secret"));
+    }
+
+    #[test]
+    fn only_a_missing_route_counts_as_an_older_server() {
+        let decoded = |body: &str| {
+            known(serde_json::from_str::<EventImageSettings>(body).map_err(ClientError::from))
+        };
+        assert!(decoded("<!doctype html>").unwrap().is_none());
+        assert!(decoded(r#"{"sendToYoutube":false}"#).unwrap().is_some());
+        assert!(decoded(r#"{"sendToYoutube":"no"}"#).is_err());
+        let refused = |status| {
+            known::<()>(Err(ClientError::Http {
+                status,
+                message: None,
+            }))
+        };
+        assert!(refused(StatusCode::NOT_FOUND).unwrap().is_none());
+        assert!(refused(StatusCode::INTERNAL_SERVER_ERROR).is_err());
     }
 
     #[test]

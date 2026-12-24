@@ -69,6 +69,14 @@ pub struct Event {
     pub description: String,
     #[serde(alias = "auto_upload_enabled")]
     pub auto_upload_enabled: bool,
+    /// Whether the event's image is sent to YouTube as the broadcast's thumbnail.
+    #[serde(default = "enabled")]
+    #[serde(alias = "youtube_image_enabled")]
+    pub youtube_image_enabled: bool,
+    /// How the event's image looks.
+    #[serde(default)]
+    #[serde(alias = "image_style")]
+    pub image_style: ImageStyle,
     #[serde(alias = "created_at")]
     pub created_at: DateTime<Utc>,
     #[serde(alias = "updated_at")]
@@ -188,6 +196,90 @@ impl Default for TitleTemplateEn {
     }
 }
 
+fn enabled() -> bool {
+    true
+}
+
+/// How an event's image looks. The panel puts the text beside the month's photo; the plain one is
+/// large type on its own, for a title or photo that makes the panel too busy. `panel` and `plain`
+/// alone mean the version each is by default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ImageStyle {
+    /// An event: what the settings say. The settings: the dark panel.
+    #[default]
+    Default,
+    #[serde(alias = "panel")]
+    PanelDark,
+    PanelLight,
+    #[serde(alias = "plain")]
+    PlainLight,
+    PlainDark,
+}
+
+impl ImageStyle {
+    /// As the API and the database spell it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::PanelDark => "panel-dark",
+            Self::PanelLight => "panel-light",
+            Self::PlainLight => "plain-light",
+            Self::PlainDark => "plain-dark",
+        }
+    }
+
+    /// The style `name` spells, or the default for anything else.
+    pub fn parse(name: &str) -> Self {
+        serde_json::from_value(name.into()).unwrap_or_default()
+    }
+
+    /// This style, or `fallback` when it is the default.
+    pub fn or(self, fallback: Self) -> Self {
+        if self == Self::Default {
+            fallback
+        } else {
+            self
+        }
+    }
+}
+
+/// `POST /api/events/image`: what the event's image shows.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventImage {
+    pub title: String,
+    #[serde(default)]
+    pub speaker: String,
+    pub date_time: DateTime<Utc>,
+    #[serde(default)]
+    pub textus: String,
+    #[serde(default)]
+    pub leckio: String,
+    #[serde(default)]
+    pub style: ImageStyle,
+}
+
+/// `event_image` in `app_settings`, served by `/api/settings/event-image`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventImageSettings {
+    /// Send each event's image to YouTube as the broadcast's thumbnail.
+    pub send_to_youtube: bool,
+    /// The style of every event that doesn't choose its own.
+    #[serde(default)]
+    pub style: ImageStyle,
+}
+
+impl Default for EventImageSettings {
+    fn default() -> Self {
+        Self {
+            send_to_youtube: true,
+            style: ImageStyle::Default,
+        }
+    }
+}
+
 /// `POST /api/events/translate-title`: the Hungarian sermon title to translate.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TranslateTitle {
@@ -221,6 +313,7 @@ pub struct CreateBibleReference {
     pub verses: Option<serde_json::Value>,
 }
 
+/// Also an update's body, where a field left out keeps its stored value.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateEvent {
     pub title: String,
@@ -233,6 +326,12 @@ pub struct CreateEvent {
     pub speaker: Option<String>,
     pub description: Option<String>,
     pub auto_upload_enabled: Option<bool>,
+    /// `None` on update keeps the stored choice; a new event sends its image.
+    #[serde(default)]
+    pub youtube_image_enabled: Option<bool>,
+    /// `None` on update keeps the stored one.
+    #[serde(default)]
+    pub image_style: Option<ImageStyle>,
     pub connections: Option<Vec<CreateConnection>>,
     pub bible_references: Option<Vec<CreateBibleReference>>,
 }
@@ -242,6 +341,23 @@ pub type UpdateEvent = CreateEvent;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_styles_read_back_as_they_are_spelled() {
+        for style in [
+            ImageStyle::Default,
+            ImageStyle::PanelDark,
+            ImageStyle::PanelLight,
+            ImageStyle::PlainLight,
+            ImageStyle::PlainDark,
+        ] {
+            assert_eq!(serde_json::json!(style), style.as_str());
+            assert_eq!(ImageStyle::parse(style.as_str()), style);
+        }
+        assert_eq!(ImageStyle::parse("panel"), ImageStyle::PanelDark);
+        assert_eq!(ImageStyle::parse("plain"), ImageStyle::PlainLight);
+        assert_eq!(ImageStyle::parse("other"), ImageStyle::Default);
+    }
 
     #[test]
     fn english_title_prefers_the_rendered_line_and_is_none_when_blank() {

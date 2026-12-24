@@ -46,6 +46,26 @@ export const EventConnectionSchema = z.object({
 
 export type EventConnection = z.infer<typeof EventConnectionSchema>;
 
+/** `default` is the style chosen in the settings, for an event, and the dark panel there. */
+export const ImageStyleSchema = z.enum([
+  'default',
+  'panel-dark',
+  'panel-light',
+  'plain-light',
+  'plain-dark',
+]);
+export type ImageStyle = z.infer<typeof ImageStyleSchema>;
+
+/** What an event's image shows. */
+export interface EventImage {
+  title: string;
+  speaker: string;
+  dateTime: string;
+  textus: string;
+  leckio: string;
+  style: ImageStyle;
+}
+
 export const EventSchema = z.object({
   id: z.string().uuid(),
   title: z.string(),
@@ -58,6 +78,8 @@ export const EventSchema = z.object({
   speaker: z.string(),
   description: z.string(),
   autoUploadEnabled: z.boolean(),
+  youtubeImageEnabled: z.boolean().default(true),
+  imageStyle: ImageStyleSchema.default('default'),
   connections: z.array(EventConnectionSchema).default([]),
   bibleReferences: z.array(BibleReferenceSchema).default([]),
   createdAt: z.string(),
@@ -115,6 +137,9 @@ export const CreateEventPayloadSchema = z.object({
   speaker: z.string().optional(),
   description: z.string().optional(),
   auto_upload_enabled: z.boolean().optional(),
+  /** Omitted on update keeps the stored choice. */
+  youtube_image_enabled: z.boolean().optional(),
+  image_style: ImageStyleSchema.optional(),
   connections: z
     .array(z.object({ platform: z.string(), privacy_status: z.string().optional() }))
     .optional(),

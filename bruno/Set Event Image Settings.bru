@@ -1,0 +1,28 @@
+meta {
+  name: Set Event Image Settings
+  type: http
+  seq: 96
+}
+
+put {
+  url: {{baseUrl}}/api/settings/event-image
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+body:json {
+  {
+    "sendToYoutube": true,
+    "style": "default"
+  }
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+}
