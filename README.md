@@ -555,7 +555,9 @@ the RØDECaster source.
   the exported file is played to the model at 1×. Cue starts are snapped to speech onsets, and the
   WebVTT is uploaded as the "English" track (`captions` job queue). Download it from
   `GET /api/recordings/{id}/captions.vtt`. Uploading captions needs the `youtube.force-ssl` scope,
-  so log in to YouTube again once.
+  so log in to YouTube again once. A caption file or the stored live transcript can be used instead,
+  and the title, description and language can be changed on the uploaded video: see
+  [docs/features/youtube-video.md](docs/features/youtube-video.md).
 - **Stored transcripts:** every session is kept in the database. **Settings → Server Tools →
   Transcripts** in the Mac app, or Sanctum's `/transcripts`, lists them and reads, downloads
   (`.txt`, `.srt`, `.vtt`) and deletes them. It can also have OpenAI clean them up after the

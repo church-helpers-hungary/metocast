@@ -1,0 +1,26 @@
+meta {
+  name: Update YouTube Video
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/recordings/{{recordingId}}/youtube
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+docs {
+  Sends the stored title, description and language to the uploaded video. 409
+  `not_uploaded` without one; 502 when YouTube refuses.
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+}

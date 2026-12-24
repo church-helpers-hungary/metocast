@@ -6,6 +6,8 @@ use tokio::sync::RwLock;
 use uuid::Uuid;
 
 use super::{UploadResume, UploadSource};
+use crate::connectors::youtube::{load_tokens, new_video, update_video};
+use crate::recording_youtube::VideoDetails;
 use crate::server::websocket::{
     broadcast_upload_completed, broadcast_upload_failed, broadcast_upload_progress,
 };
@@ -23,23 +25,15 @@ pub struct UploadChunkResult {
 pub async fn initiate_resumable_upload(
     client: &reqwest::Client,
     token: &str,
-    title: &str,
-    description: &str,
+    details: &VideoDetails,
     visibility: &str,
     file_size: u64,
 ) -> anyhow::Result<String> {
-    let body = serde_json::json!({
-        "snippet": {
-            "title": title,
-            "description": description,
-        },
-        "status": {
-            "privacyStatus": visibility,
-        }
-    });
+    let (body, parts) = new_video(details, visibility);
 
     let resp = client
-        .post("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status")
+        .post("https://www.googleapis.com/upload/youtube/v3/videos")
+        .query(&[("uploadType", "resumable"), ("part", parts)])
         .bearer_auth(token)
         .header("X-Upload-Content-Type", "video/*")
         .header("X-Upload-Content-Length", file_size.to_string())
@@ -173,15 +167,15 @@ pub(super) async fn run_upload(
     let UploadSource {
         file_path,
         file_size,
-        title,
-        description,
         visibility,
+        ..
     } = source;
     let UploadResume {
         locator: existing_uri,
         progress_bytes: _,
     } = resume;
     let client = reqwest::Client::new();
+    let details = VideoDetails::load(pool, recording_id).await?;
     let total = file_size as u64;
 
     // Step 1: get or create the upload URI
@@ -189,8 +183,7 @@ pub(super) async fn run_upload(
         Some(uri) if !uri.is_empty() => uri,
         _ => {
             let uri =
-                initiate_resumable_upload(&client, token, title, description, visibility, total)
-                    .await?;
+                initiate_resumable_upload(&client, token, &details, visibility, total).await?;
 
             // Persist URI so a crash can resume
             sqlx::query(
@@ -324,7 +317,24 @@ async fn finalize_completed(
 
     broadcast_upload_completed(ws_clients, recording_id, platform, &video_id, &video_url).await;
     if !video_id.is_empty() {
+        if let Err(e) = send_late_edits(pool, recording_id, &video_id).await {
+            tracing::warn!(recording = %recording_id, "YouTube details not updated: {e:#}");
+        }
         crate::transcription::captions_job::after_upload(pool, recording_id).await;
     }
     Ok(())
+}
+
+/// An upload takes hours and sent its title and description when it started: sends what was
+/// edited since. The token is read again, since the one it started with may have expired.
+async fn send_late_edits(
+    pool: &sqlx::PgPool,
+    recording_id: Uuid,
+    video_id: &str,
+) -> anyhow::Result<()> {
+    let details = VideoDetails::load(pool, recording_id).await?;
+    let token = load_tokens(pool)
+        .await
+        .ok_or_else(|| anyhow::anyhow!("YouTube is not connected"))?;
+    update_video(&token.access_token, video_id, &details).await
 }

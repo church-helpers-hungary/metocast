@@ -21,7 +21,9 @@ use metocast_core::{
         QueueSummary, UntrackedRecording,
     },
     protocol::{MAX_WS_MESSAGE_BYTES, ServerEvent},
-    recordings::{FlagUpload, FlagUploadItem, Recording},
+    recordings::{
+        AddSubtitles, FlagUpload, FlagUploadItem, Recording, SubtitlesResult, UpdateRecording,
+    },
     slides::{
         CreateSongSlides, EventSlides, PptEnvelope, PptFile, PptFolder, SongSlides, WelcomeSettings,
     },
@@ -827,6 +829,65 @@ impl MetocastClient {
                 }),
         )
         .await?;
+        Ok(())
+    }
+
+    /// Stores what a recording's YouTube video says.
+    pub async fn update_recording(
+        &self,
+        id: Uuid,
+        details: UpdateRecording,
+    ) -> Result<Recording, ClientError> {
+        let url = self.config.endpoint(&format!("api/recordings/{id}"))?;
+        self.send_json(self.http.put(url).json(&details)).await
+    }
+
+    /// Sends the stored texts and language to the recording's video on YouTube.
+    pub async fn update_youtube_video(&self, id: Uuid) -> Result<(), ClientError> {
+        let url = self
+            .config
+            .endpoint(&format!("api/recordings/{id}/youtube"))?;
+        self.response(self.http.post(url).bearer_auth(self.config.token.expose()))
+            .await?;
+        Ok(())
+    }
+
+    /// Gives a recording a caption file, and its video on YouTube when there is one.
+    pub async fn add_recording_subtitles(
+        &self,
+        id: Uuid,
+        subtitles: AddSubtitles,
+    ) -> Result<SubtitlesResult, ClientError> {
+        let url = self
+            .config
+            .endpoint(&format!("api/recordings/{id}/subtitles"))?;
+        self.send_json(self.http.post(url).json(&subtitles)).await
+    }
+
+    /// English captions from the live transcript, which trails the speech by `delay_seconds`.
+    pub async fn subtitles_from_transcript(
+        &self,
+        id: Uuid,
+        delay_seconds: Option<f64>,
+    ) -> Result<SubtitlesResult, ClientError> {
+        let url = self
+            .config
+            .endpoint(&format!("api/recordings/{id}/subtitles/from-transcript"))?;
+        self.send_json(
+            self.http
+                .post(url)
+                .json(&serde_json::json!({ "delay_seconds": delay_seconds })),
+        )
+        .await
+    }
+
+    /// Queues AI-made English captions; the job shows on the `captions` queue.
+    pub async fn generate_captions(&self, id: Uuid) -> Result<(), ClientError> {
+        let url = self
+            .config
+            .endpoint(&format!("api/recordings/{id}/captions"))?;
+        self.response(self.http.post(url).bearer_auth(self.config.token.expose()))
+            .await?;
         Ok(())
     }
 

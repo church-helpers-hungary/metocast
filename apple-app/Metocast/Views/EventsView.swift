@@ -95,6 +95,10 @@ struct EventDetailView: View {
     @State private var isInitialized = false
     @State private var isSaving = false
     @State private var saveError: String?
+    /// Uploaded recordings whose video shows this event's description, since it last changed.
+    @State private var videosBehind: [RecordingRecord] = []
+    @State private var isUpdatingVideos = false
+    @State private var videoFailure: String?
 
     private var signInNeeded: String? {
         let names = (model.session?.accountsNeedingSignIn ?? []).map { ConnectorInfo(id: $0.connector).name }
@@ -190,6 +194,8 @@ struct EventDetailView: View {
                 if let loaded = try await model.session?.event(id: summary.id) {
                     event = loaded
                     loadFailed = false
+                    videosBehind = []
+                    videoFailure = nil
                     populate(loaded)
                 } else {
                     loadFailed = true
@@ -252,6 +258,15 @@ struct EventDetailView: View {
         Section("Description") {
             TextField("Description", text: $summaryText, axis: .vertical)
                 .lineLimit(3...8)
+            if !videosBehind.isEmpty {
+                LabeledContent("The video on YouTube still has the old description.") {
+                    Button("Update on YouTube") { Task { await updateVideos() } }
+                        .disabled(isUpdatingVideos)
+                }
+            }
+            if let videoFailure {
+                Label(videoFailure, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+            }
         }
         streamingSection(event)
         if let session = model.session {
@@ -353,7 +368,7 @@ struct EventDetailView: View {
 
     @ViewBuilder
     private func actionsSection(_ event: EventRecord) -> some View {
-        RecordingsSection(eventId: summary.id)
+        RecordingsSection(eventId: summary.id, title: publishedTitle, titleEn: englishTitle, description: summaryText)
         if !event.bibleReferences.isEmpty {
             Section {
                 Button("Generate Slides", systemImage: "rectangle.on.rectangle") {
@@ -390,6 +405,19 @@ struct EventDetailView: View {
         isInitialized = true
     }
 
+    private func updateVideos() async {
+        guard let session = model.session else { return }
+        isUpdatingVideos = true
+        defer { isUpdatingVideos = false }
+        do {
+            for recording in videosBehind { try await session.updateYouTubeVideo(id: recording.id) }
+            videosBehind = []
+            videoFailure = nil
+        } catch {
+            videoFailure = error.metocastMessage
+        }
+    }
+
     private func saveEvent() async {
         guard let session = model.session, let event else { return }
         let cleanTitle = title.trimmingCharacters(in: .whitespaces)
@@ -412,6 +440,11 @@ struct EventDetailView: View {
             let saved = try await session.save(draft, id: event.id)
             self.event = saved
             saveError = nil
+            // Clearing the description leaves YouTube's as it is, so there is nothing to ask then.
+            if saved.description != event.description {
+                videosBehind = saved.description.isEmpty ? [] : try await session.recordings(eventId: event.id)
+                    .filter { $0.customDescription.isEmpty && $0.isOnYouTube($0.uploads) }
+            }
         } catch {
             saveError = error.metocastMessage
         }
@@ -464,7 +497,12 @@ extension EventDetailView {
 private struct RecordingsSection: View {
     @Environment(AppModel.self) private var model
     let eventId: String
+    /// The event's own texts, which a recording's video uses where it has none.
+    let title: String
+    let titleEn: String
+    let description: String
     @State private var recordings: [RecordingRecord] = []
+    @State private var editing: RecordingRecord?
     @State private var failure: String?
 
     var body: some View {
@@ -482,6 +520,9 @@ private struct RecordingsSection: View {
                                     UploadStatusRow(session: session, recording: recording, upload: upload)
                                 }
                             }
+                            Button("YouTube Video…", systemImage: "play.rectangle") { editing = recording }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                             if recording.uploads.isEmpty, let link = recording.videoUrl.flatMap(URL.init(string:)) {
                                 Link("Watch", destination: link).font(.subheadline)
                             } else if !recording.uploadable, let session = model.session {
@@ -498,6 +539,17 @@ private struct RecordingsSection: View {
                         Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                     }
                 }
+            }
+        }
+        .sheet(item: $editing) { recording in
+            if let session = model.session {
+                RecordingVideoView(
+                    session: session,
+                    recording: recording,
+                    eventTitle: title,
+                    eventTitleEn: titleEn,
+                    eventDescription: description
+                ) { Task { await load() } }
             }
         }
         // An upload started, ended or failed anywhere: reload, since it may be one of these.

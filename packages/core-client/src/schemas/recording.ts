@@ -36,6 +36,10 @@ export const RecordingSchema = z.object({
   customTitle: z.string().nullish(),
   uploadable: z.boolean().default(false),
   customDescription: z.string().nullish(),
+  customTitleEn: z.string().nullish(),
+  customDescriptionEn: z.string().nullish(),
+  /** ISO 639 code the YouTube video is marked with. */
+  language: z.string().default('hu'),
   uploads: z.array(RecordingUploadSchema).default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -53,6 +57,26 @@ export const CreateRecordingPayloadSchema = z.object({
 });
 
 export type CreateRecordingPayload = z.infer<typeof CreateRecordingPayloadSchema>;
+
+/** A field left out keeps its value; a blank text goes back to the event's. */
+export const UpdateRecordingPayloadSchema = z.object({
+  custom_title: z.string().optional(),
+  custom_description: z.string().optional(),
+  custom_title_en: z.string().optional(),
+  custom_description_en: z.string().optional(),
+  language: z.string().optional(),
+});
+
+export type UpdateRecordingPayload = z.infer<typeof UpdateRecordingPayloadSchema>;
+
+/** A stored caption track; it goes to YouTube at once, or when the upload finishes. */
+export const SubtitlesResultSchema = z.object({
+  language: z.string(),
+  captions: z.number().int(),
+  sentToYoutube: z.boolean(),
+});
+
+export type SubtitlesResult = z.infer<typeof SubtitlesResultSchema>;
 
 export const FlagUploadItemSchema = z.object({
   recording_id: z.string().uuid(),

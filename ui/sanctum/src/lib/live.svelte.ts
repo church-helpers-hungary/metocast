@@ -9,6 +9,8 @@ import {
   youtubeAuthUrl,
   facebookAuthUrl,
   openExternal,
+  retryJob,
+  subtitlesFromTranscript,
 } from '@metocast/core-client';
 import type {
   AtemState,
@@ -26,8 +28,14 @@ import type {
   PptFile,
 } from '@metocast/core-client/schemas/ws-messages';
 import type { EventSummary, OrderPosition } from '@metocast/core-client/schemas/event';
-import type { CleanupProgress, CreditStatus, TranscriptionState } from '@metocast/core-client';
+import type {
+  CaptionsJobState,
+  CleanupProgress,
+  CreditStatus,
+  TranscriptionState,
+} from '@metocast/core-client';
 import { siObsstudio, siYoutube, siFacebook, siBlackmagicdesign, siDiscord } from './brand-marks';
+import { refusal } from './refusal';
 import { rode } from './rode';
 import { notify, resolveByKey } from './notifications.svelte';
 
@@ -139,6 +147,8 @@ let slideIndexPending = $state(0);
 /** Bumped when the core finishes indexing, so open deck lists search again. */
 let slideIndexRevision = $state(0);
 let transcriptCleanup = $state<CleanupProgress | null>(null);
+/** The latest step of an AI captions job. */
+let captionsJob = $state<CaptionsJobState | null>(null);
 
 export const live = {
   get streaming() {
@@ -220,6 +230,9 @@ export const live = {
     return transcriptLine;
   },
   /** The latest `transcript.cleanup.state`, for the transcript library. */
+  get captionsJob() {
+    return captionsJob;
+  },
   get transcriptCleanup() {
     return transcriptCleanup;
   },
@@ -231,6 +244,47 @@ export const live = {
 /** Names a connector for a notification, without inventing prose the core didn't send. */
 function sourceName(id: string): string {
   return id.charAt(0).toUpperCase() + id.slice(1);
+}
+
+/** A failed AI captions job is said at once, with what can be done about it. */
+function reportCaptions(job: CaptionsJobState): void {
+  const key = `captions:${job.recordingId}`;
+  if (job.state !== 'failed') {
+    resolveByKey(key);
+    return;
+  }
+  const attempt = (work: Promise<unknown>) =>
+    work
+      .then(() => resolveByKey(key))
+      .catch((e: unknown) => {
+        notify({
+          tier: 'error',
+          kind: t('video.captions'),
+          source: 'YouTube',
+          title: t('video.failed'),
+          body: refusal(e),
+        });
+      });
+  notify({
+    tier: 'error',
+    key,
+    kind: t('video.captions'),
+    source: 'OpenAI',
+    title: t('editor.captionsFailed'),
+    body: job.error ?? '',
+    actions: [
+      ...(job.liveTranscript
+        ? [
+            {
+              label: t('video.useTranscript'),
+              primary: true,
+              run: () => attempt(subtitlesFromTranscript(job.recordingId)),
+            },
+          ]
+        : []),
+      { label: t('video.retry'), run: () => attempt(retryJob(job.jobId)) },
+    ],
+  });
 }
 
 export function handleWs(msg: WsMessage): void {
@@ -434,6 +488,10 @@ export function handleWs(msg: WsMessage): void {
       break;
     case 'transcript.cleanup.state':
       transcriptCleanup = msg;
+      break;
+    case 'captions.job.state':
+      captionsJob = msg;
+      reportCaptions(msg);
       break;
     case 'notification':
       notify({

@@ -150,7 +150,7 @@ Connect to `ws://<host>/ws?token=<token>`. Send `{"type": "<command>", …fields
 | `blackmagic-camera.discovered` | Reply to `blackmagic-camera.discover`: cameras found | `cameras` array |
 | `broadlink.device.discovered` | A Broadlink device answered a discovery scan | `device` object |
 | `broadlink.learn.result` | A learn session ended with a code, or timed out | `code` string?, `error` string? |
-| `captions.job.state` | A caption job for a recording changed state | `jobId` uuid, `recordingId` uuid, `state` string, `progress` number, `error` string? |
+| `captions.job.state` | A caption job for a recording changed state | `jobId` uuid, `recordingId` uuid, `state` string, `progress` number, `error` string?, `liveTranscript` boolean |
 | `clients.updated` | A client connected, disconnected or reported its label | `clients` array |
 | `connected` | First message on every socket, with the server id | `serverId` string |
 | `connector.state` | A connector's live state (OBS output, camera, ATEM, Middle Control) | `connector` string, `isStreaming` boolean?, `isRecording` boolean?, `streamStatus` string?, `hasMedia` boolean?, `destination` object?, `state` object? |

@@ -1,0 +1,32 @@
+meta {
+  name: Subtitles From Transcript
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/recordings/{{recordingId}}/subtitles/from-transcript
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+body:json {
+  {
+    "delay_seconds": 2.5
+  }
+}
+
+docs {
+  English captions from the live transcript lines spoken while the recording
+  ran. Nothing goes to OpenAI. Without a delay the OpenAI connector's lag is used.
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+}

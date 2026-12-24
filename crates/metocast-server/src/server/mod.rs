@@ -1022,6 +1022,22 @@ pub async fn build_and_serve(options: ServerOptions) -> anyhow::Result<()> {
         .route("/automations/{id}/run", post(crate::automations::api::run))
         .route("/openai/verify", post(routes::openai_verify))
         .route(
+            "/recordings/{id}",
+            put(crate::recording_youtube::update_route),
+        )
+        .route(
+            "/recordings/{id}/youtube",
+            post(crate::recording_youtube::push_route),
+        )
+        .route(
+            "/recordings/{id}/subtitles",
+            post(crate::recording_youtube::subtitles_route),
+        )
+        .route(
+            "/recordings/{id}/subtitles/from-transcript",
+            post(crate::recording_youtube::from_transcript_route),
+        )
+        .route(
             "/recordings/{id}/captions",
             post(crate::transcription::captions_job::enqueue_route),
         )

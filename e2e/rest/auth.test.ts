@@ -76,6 +76,13 @@ const AUTHENTICATED = [
   { method: 'PUT', path: '/api/connectors/openai/config' },
   { method: 'GET', path: '/api/connectors/openai/config/secrets' },
   { method: 'POST', path: '/api/openai/verify' },
+  { method: 'PUT', path: '/api/recordings/00000000-0000-0000-0000-000000000000' },
+  { method: 'POST', path: '/api/recordings/00000000-0000-0000-0000-000000000000/youtube' },
+  { method: 'POST', path: '/api/recordings/00000000-0000-0000-0000-000000000000/subtitles' },
+  {
+    method: 'POST',
+    path: '/api/recordings/00000000-0000-0000-0000-000000000000/subtitles/from-transcript',
+  },
   { method: 'POST', path: '/api/recordings/00000000-0000-0000-0000-000000000000/captions' },
   { method: 'GET', path: '/api/recordings/00000000-0000-0000-0000-000000000000/captions.vtt' },
   { method: 'GET', path: '/api/settings/title-template-en' },

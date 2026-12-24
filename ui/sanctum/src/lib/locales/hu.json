@@ -228,9 +228,8 @@
       "created": "Diasorok elkészültek",
       "failed": "Nem sikerült diasort készíteni"
     },
-    "captions": "Angol felirat",
     "captionsQueued": "Angol felirat sorba állítva; a Sorok oldalon követhető.",
-    "captionsFailed": "A feliratot nem sikerült sorba állítani",
+    "captionsFailed": "Az angol felirat nem készült el",
     "cronHint": {
       "pull": "Még egy ütemezett feladat sem húzza le a YouTube-ot.",
       "upload": "Még egy ütemezett feladat sem tölti fel a felvételeket.",
@@ -1077,5 +1076,57 @@
     "deleted": "Átirat törölve",
     "failed": "Az átirat művelete nem sikerült",
     "back": "Vissza"
+  },
+  "video": {
+    "title": "YouTube-videó",
+    "open": "YouTube…",
+    "close": "Bezárás",
+    "titleHu": "Cím",
+    "blankTitle": "Üresen hagyva az esemény szövege kerül ki.",
+    "descriptionHu": "Leírás",
+    "chapters": "00:00 …",
+    "titleEn": "Angol cím",
+    "descriptionEn": "Angol leírás",
+    "languageLabel": "A videó nyelve",
+    "languageHint": "Csak erre a videóra vonatkozik; a csatorna alapbeállítása nem változik.",
+    "language": {
+      "hu": "Magyar",
+      "en": "Angol"
+    },
+    "save": "Mentés",
+    "update": "Frissítés a YouTube-on",
+    "saved": "Mentve; a feltöltéssel együtt kerül ki",
+    "updated": "Frissítve a YouTube-on",
+    "failed": "Nem sikerült",
+    "notUploaded": "Még nincs a YouTube-on. Amit itt ment, a videóval együtt kerül ki.",
+    "captions": "Felirat",
+    "captionLanguage": "A felirat nyelve",
+    "offset": "Eltolás (másodperc)",
+    "notNumber": "Adjon meg egy számot másodpercben.",
+    "chooseFile": ".srt vagy .vtt fájl hozzáadása…",
+    "delay": "Az élő fordítás késése (másodperc)",
+    "delayHint": "Üresen hagyva az OpenAI-beállításokban megadott késés érvényes.",
+    "fromTranscript": "Angol felirat az élő átiratból",
+    "ai": "Angol felirat AI-val",
+    "aiRetry": "AI-felirat újrapróbálása",
+    "aiFailed": "Az AI-felirat nem sikerült: {error}. Helyette az élő átiratból is elkészíthető.",
+    "aiRunning": "Az AI-felirat sorban áll vagy készül.",
+    "captionsSent": "{count} felirat elküldve a YouTube-ra",
+    "captionsKept": "{count} felirat mentve; a videóval együtt kerül ki",
+    "behind": "A videó is frissüljön?",
+    "behindBody": "Az esemény felvétele a régi leírással már fent van a YouTube-on. Elküldi az újat?",
+    "behindYes": "Frissítés a YouTube-on",
+    "behindNo": "Maradjon",
+    "useTranscript": "Élő átirat használata",
+    "retry": "Újra",
+    "errors": {
+      "not_uploaded": "Ez a felvétel még nincs a YouTube-on.",
+      "youtube_not_connected": "A YouTube nincs csatlakoztatva. Jelentkezzen be a Beállítások → Kapcsolatok oldalon.",
+      "language_invalid": "Ez nem nyelvkód.",
+      "subtitles_outside_recording": "Egy felirat sem esik a felvétel idejére. Ellenőrizze az eltolást.",
+      "captions_running": "Ehhez a felvételhez épp készül az AI-felirat. Próbálja újra, ha elkészült.",
+      "no_live_transcript": "A felvétel alatt nem futott élő átirat.",
+      "recording_start_unknown": "Nem állapítható meg, mikor készült a felvétel, ezért az átirat nem illeszthető hozzá. Adjon hozzá feliratfájlt."
+    }
   }
 }

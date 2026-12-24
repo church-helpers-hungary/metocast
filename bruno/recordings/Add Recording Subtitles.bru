@@ -1,0 +1,34 @@
+meta {
+  name: Add Recording Subtitles
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/recordings/{{recordingId}}/subtitles
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+body:json {
+  {
+    "language": "en",
+    "text": "1\n00:00:01,000 --> 00:00:03,000\nGrace to you.\n",
+    "offset_seconds": 0
+  }
+}
+
+docs {
+  Keeps an .srt or .vtt file's text as the caption track in its language and
+  sends it to YouTube in place of that language's track.
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+}

@@ -134,14 +134,7 @@ pub async fn complete(pool: &PgPool, id: Uuid) -> anyhow::Result<()> {
 /// Reschedule with backoff, or bury in the DLQ once attempts are exhausted.
 pub async fn fail(pool: &PgPool, job: &Job, error: &str) -> anyhow::Result<()> {
     if job.attempts >= job.max_attempts {
-        sqlx::query(
-            "UPDATE job_queue SET status = 'dead', last_error = $2, locked_at = NULL, \
-             locked_by = NULL, updated_at = now() WHERE id = $1",
-        )
-        .bind(job.id)
-        .bind(error)
-        .execute(pool)
-        .await?;
+        bury(pool, job.id, error).await?;
     } else {
         // `dedup_key` is dropped on the way back to 'pending': a job that has
         // already been claimed leaves its coalescing group, so it cannot collide
@@ -158,6 +151,19 @@ pub async fn fail(pool: &PgPool, job: &Job, error: &str) -> anyhow::Result<()> {
         .execute(pool)
         .await?;
     }
+    Ok(())
+}
+
+/// Put a job in the DLQ at once: for a failure that retrying cannot fix.
+pub async fn bury(pool: &PgPool, id: Uuid, error: &str) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE job_queue SET status = 'dead', last_error = $2, locked_at = NULL, \
+         locked_by = NULL, updated_at = now() WHERE id = $1",
+    )
+    .bind(id)
+    .bind(error)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -448,6 +454,8 @@ pub async fn retry_job(State(state): State<AppState>, Path(id): Path<Uuid>) -> i
     .bind(id)
     .execute(&state.pool)
     .await;
+    // The captions worker has its own wake-up; without it a retry waits for its next tick.
+    crate::transcription::captions_job::wake();
     affected(res)
 }
 

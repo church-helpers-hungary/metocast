@@ -45,6 +45,10 @@ pub struct Recording {
     pub custom_title: Option<String>,
     pub uploadable: bool,
     pub custom_description: Option<String>,
+    pub custom_title_en: Option<String>,
+    pub custom_description_en: Option<String>,
+    /// The language the YouTube video is marked with, `hu` unless changed.
+    pub language: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     /// Populated manually after a JOIN — not a DB column on recordings.
