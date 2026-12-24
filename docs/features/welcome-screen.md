@@ -101,9 +101,10 @@ seconds to draw a full-screen photo itself.
 | Replace the logo              | `PUT /api/presenter/welcome/logo`          | `presenter_welcome_logo_set`    |
 | Remove the logo               | `DELETE /api/presenter/welcome/logo`       | `presenter_welcome_logo_remove` |
 
-The two MCP tools that replace an image take it as `path`, a file on the server's disk, or as
-`data`, the file's bytes in base64, for an agent on another computer. Pass one of them. The limits
-are the REST ones: 40 MB for a photo, 5 MB for the logo (PNG or SVG).
+The two MCP tools that replace an image take it as `path`, a file on the server's disk, for an
+agent on that computer, or as `data`, the file's bytes in base64, for one anywhere else. Pass one of
+them. The limits are the REST ones: 40 MB for a photo, 5 MB for the logo (PNG or SVG). The image
+that was there is not kept, so both tools are marked destructive.
 
 The slide itself arrives as the usual `presenter.state` push (`renderMode: "svg"`). Replaced photos and the logo are kept in the database, so they travel with
 backups.

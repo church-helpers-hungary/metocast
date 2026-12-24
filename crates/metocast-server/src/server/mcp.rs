@@ -48,8 +48,9 @@ const MAX_WAIT_MS: u64 = 25_000;
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 /// The largest file a tool takes: the welcome photos' limit. A route may allow less.
 const MAX_FILE: usize = 40 * 1024 * 1024;
-/// Room for a `MAX_FILE` in base64 (4/3 of its size, plus line breaks) and the call around it.
-const MAX_REQUEST: usize = 56 * 1024 * 1024;
+/// Room for a `MAX_FILE` in base64 (4/3 of its size, plus a line break every 76 characters, each
+/// four characters long as JSON's `\r\n`) and the call around it.
+const MAX_REQUEST: usize = 60 * 1024 * 1024;
 
 /// Stored under `mcp_config` and edited through `/api/connectors/mcp/config`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -320,6 +321,8 @@ impl Tool {
                 || label.contains(".stream.")
                 || label.contains(".record.stop")
                 || label == "recorders.stop"
+                // the image it replaces is not kept
+                || matches!(label, "presenter_welcome_photo_set" | "presenter_welcome_logo_set")
                 || label.ends_with("commands.send"));
         let idempotent = read_only
             || matches!(method, "PUT" | "DELETE")
@@ -427,7 +430,7 @@ fn rest_input(spec: &Value, method: &str, path: &str) -> Value {
     if body["content"]["application/octet-stream"].is_object() {
         properties.insert(
             "path".into(),
-            json!({ "type": "string", "description": "A file on the server's disk. Pass this or `data`, not both." }),
+            json!({ "type": "string", "description": "A file on the server's disk, for an agent running on that computer. Pass this or `data`, not both." }),
         );
         properties.insert(
             "data".into(),
@@ -1304,7 +1307,7 @@ async fn run_tool(state: &McpState, call: &Call, tool: &Tool, args: Value) -> (S
         ),
         // Only a route whose body is a file has `data`; every other body is under `body`.
         Op::Rest(method, path) if tool.input["properties"]["data"].is_object() => {
-            match file_bytes(&args).await {
+            match file_bytes(&args, call.peer).await {
                 Ok(file) => call_rest(state, call, method, path, &args, Some(file)).await,
                 Err(message) => (message, true),
             }
@@ -1313,9 +1316,13 @@ async fn run_tool(state: &McpState, call: &Call, tool: &Tool, args: Value) -> (S
     }
 }
 
-/// The file a tool was given: read from the server's disk (`path`) or decoded (`data`).
-async fn file_bytes(args: &Value) -> Result<Vec<u8>, String> {
+/// The file a tool was given: read from the server's disk (`path`) or decoded (`data`). Only a
+/// caller on this machine may name a path: the rest could look through its files.
+async fn file_bytes(args: &Value, peer: Option<SocketAddr>) -> Result<Vec<u8>, String> {
     match (args["path"].as_str(), args["data"].as_str()) {
+        (Some(_), None) if peer.is_some_and(|peer| !peer.ip().to_canonical().is_loopback()) => {
+            Err("`path` only works from the server's own computer; pass the file as `data`".into())
+        }
         (Some(path), None) => {
             let unreadable = |error: std::io::Error| format!("Can't read {path}: {error}");
             let info = tokio::fs::metadata(path).await.map_err(unreadable)?;
@@ -1671,10 +1678,19 @@ mod tests {
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("photo.jpg");
         std::fs::write(&path, b"photo").unwrap();
-        let read = file_bytes(&json!({ "path": path })).await;
+        let read = file_bytes(&json!({ "path": path }), None).await;
         assert_eq!(read.unwrap(), b"photo");
-        let wrapped = file_bytes(&json!({ "data": "cGhv\r\ndG8=\r\n" })).await;
+        let wrapped = file_bytes(&json!({ "data": "cGhv\r\ndG8=\r\n" }), None).await;
         assert_eq!(wrapped.unwrap(), b"photo");
+        let here = Some(SocketAddr::from(([127, 0, 0, 1], 5000)));
+        let lan = Some(SocketAddr::from(([192, 0, 2, 10], 5000)));
+        assert!(file_bytes(&json!({ "path": path }), here).await.is_ok());
+        assert!(file_bytes(&json!({ "path": path }), lan).await.is_err());
+        assert!(
+            file_bytes(&json!({ "data": "cGhvdG8=" }), lan)
+                .await
+                .is_ok()
+        );
         for bad in [
             json!({}),
             json!({ "path": path, "data": "cGhvdG8=" }),
@@ -1682,11 +1698,14 @@ mod tests {
             json!({ "path": dir.join("missing.jpg") }),
             json!({ "data": "not base64!" }),
         ] {
-            assert!(file_bytes(&bad).await.is_err(), "{bad} should be refused");
+            assert!(
+                file_bytes(&bad, None).await.is_err(),
+                "{bad} should be refused"
+            );
         }
         let large = std::fs::File::create(&path).unwrap();
         large.set_len(MAX_FILE as u64 + 1).unwrap();
-        assert!(file_bytes(&json!({ "path": path })).await.is_err());
+        assert!(file_bytes(&json!({ "path": path }), None).await.is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1705,6 +1724,8 @@ mod tests {
             "transcripts_cleanup",
             "events_translate_title",
             "media_programs_subtitles",
+            "presenter_welcome_photo_set",
+            "presenter_welcome_logo_set",
             "events_stream_start",
             "events_stream_stop",
         ] {
