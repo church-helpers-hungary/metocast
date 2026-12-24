@@ -134,13 +134,6 @@ pub struct ParsedSvgPresentation {
 
 // ── PPTX parsing ──────────────────────────────────────────────────────────────
 
-fn slide_number(basename: &str) -> Option<u32> {
-    basename
-        .strip_suffix(".xml")
-        .and_then(|s| s.strip_prefix("slide"))
-        .and_then(|n| n.parse::<u32>().ok())
-}
-
 fn map_align(raw: &[u8]) -> &'static str {
     match raw {
         b"ctr" => "center",
@@ -338,18 +331,8 @@ pub fn parse_pptx(file_path: &str) -> Result<ParsedPresentation, String> {
     let mut archive =
         zip::ZipArchive::new(file).map_err(|e| format!("Not a valid .pptx file: {e}"))?;
 
-    // Collect all slide entry names from "ppt/slides/slideN.xml".
-    let mut slide_names: Vec<String> = (0..archive.len())
-        .filter_map(|i| {
-            let name = archive.by_index(i).ok()?.name().to_string();
-            let basename = name.strip_prefix("ppt/slides/")?;
-            if basename.contains('/') {
-                return None;
-            }
-            slide_number(basename)?;
-            Some(name)
-        })
-        .collect();
+    let slide_names = presenter_svg::slide_entry_names(&mut archive)
+        .map_err(|e| format!("Cannot read the slide order: {e}"))?;
 
     if slide_names.is_empty() {
         return Err(
@@ -357,12 +340,6 @@ pub fn parse_pptx(file_path: &str) -> Result<ParsedPresentation, String> {
                 .to_string(),
         );
     }
-
-    slide_names.sort_by_key(|name| {
-        name.strip_prefix("ppt/slides/")
-            .and_then(slide_number)
-            .unwrap_or(0)
-    });
 
     let total = slide_names.len() as u32;
     let mut slides: Vec<SlideContent> = Vec::with_capacity(slide_names.len());

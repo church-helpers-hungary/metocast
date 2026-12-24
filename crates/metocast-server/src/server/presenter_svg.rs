@@ -398,23 +398,58 @@ fn mime_for_zip_path(path: &str) -> Option<&'static str> {
         _ => None,
     }
 }
-fn slide_entry_names(
+
+/// Slide parts in the order the deck plays them. Part numbers say nothing about that order: a
+/// deck whose slides were moved or generated can store its last slide as `slide1.xml`.
+pub(super) fn slide_entry_names(
     archive: &mut ZipArchive<fs::File>,
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    let mut names = Vec::new();
-    for i in 0..archive.len() {
-        let entry = archive.by_index(i)?;
-        let name = entry.name();
-        if name.starts_with("ppt/slides/")
-            && name.ends_with(".xml")
-            && !name.contains("_rels")
-            && slide_number(name).is_some()
-        {
-            names.push(name.to_string());
+    if let Some(presentation) = read_zip_entry_optional(archive, "ppt/presentation.xml")?
+        && let Some(rels) = read_zip_entry_optional(archive, "ppt/_rels/presentation.xml.rels")?
+    {
+        let mut names = parse_slide_order(&presentation, &parse_relationships(&rels)?)?;
+        names.retain(|name| archive.index_for_name(name).is_some());
+        if !names.is_empty() {
+            return Ok(names);
         }
     }
-    names.sort_by_key(|name| slide_number(name).unwrap_or(0));
+
+    // No usable slide list: the part numbers are the only order left.
+    let mut names: Vec<String> = archive
+        .file_names()
+        .filter(|name| name.starts_with("ppt/slides/") && slide_number(name).is_some())
+        .map(str::to_string)
+        .collect();
+    names.sort_by_key(|name| slide_number(name));
     Ok(names)
+}
+
+/// The slide parts `sldIdLst` names, in its order.
+fn parse_slide_order(
+    xml: &[u8],
+    rels: &HashMap<String, String>,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut names = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf)? {
+            Event::Start(e) | Event::Empty(e) if local_name(e.name().into_inner()) == b"sldId" => {
+                // `id` is the slide's own number; the prefixed `r:id` is the relationship.
+                let target = e
+                    .attributes()
+                    .flatten()
+                    .filter(|attr| attr.key.into_inner().ends_with(b":id"))
+                    .find_map(|attr| rels.get(String::from_utf8_lossy(&attr.value).as_ref()));
+                if let Some(target) = target {
+                    names.push(resolve_zip_path("ppt", target));
+                }
+            }
+            Event::Eof => return Ok(names),
+            _ => {}
+        }
+        buf.clear();
+    }
 }
 
 fn slide_number(name: &str) -> Option<u32> {
@@ -1781,5 +1816,58 @@ mod tests {
             "4 slides of a {} byte photo came to {total} bytes",
             photo_png.len()
         );
+    }
+
+    #[test]
+    fn slides_follow_the_decks_order_not_their_part_numbers() {
+        use std::io::Write as _;
+
+        let dir = std::env::temp_dir().join(format!("metocast-slide-order-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("moved.pptx");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        let mut add = |name: &str, xml: &str| {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(xml.as_bytes()).unwrap();
+        };
+        // The closing slide is stored first, one target is absolute, and a section repeats an id.
+        add(
+            "ppt/presentation.xml",
+            r#"<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst><p:sldId id="314" r:id="rId14"/><p:sldId id="315" r:id="rId15"/><p:sldId id="308" r:id="rId7"/></p:sldIdLst><p:extLst><p14:sldId id="308"/></p:extLst></p:presentation>"#,
+        );
+        add(
+            "ppt/_rels/presentation.xml.rels",
+            r#"<Relationships><Relationship Id="rId7" Target="slides/slide6.xml"/><Relationship Id="rId14" Target="slides/slide7.xml"/><Relationship Id="rId15" Target="/ppt/slides/slide10.xml"/></Relationships>"#,
+        );
+        for (number, text) in [(6, "last"), (7, "first"), (10, "second")] {
+            add(
+                &format!("ppt/slides/slide{number}.xml"),
+                &format!(
+                    r#"<p:sld xmlns:a="a" xmlns:p="p"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#
+                ),
+            );
+        }
+        zip.finish().unwrap();
+
+        let mut archive = ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
+        let names = slide_entry_names(&mut archive).unwrap();
+        let text_deck = crate::server::presenter::parse_pptx(path.to_str().unwrap()).unwrap();
+        metocast_core::best_effort::remove_dir_all_if_present(&dir);
+
+        assert_eq!(
+            names,
+            [
+                "ppt/slides/slide7.xml",
+                "ppt/slides/slide10.xml",
+                "ppt/slides/slide6.xml"
+            ]
+        );
+        let texts: Vec<&str> = text_deck
+            .slides
+            .iter()
+            .map(|slide| slide.paragraphs[0].lines[0].as_str())
+            .collect();
+        assert_eq!(texts, ["first", "second", "last"]);
     }
 }
