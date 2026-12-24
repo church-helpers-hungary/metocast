@@ -1858,4 +1858,57 @@ mod tests {
             photo_png.len()
         );
     }
+
+    #[test]
+    fn slides_follow_the_decks_order_not_their_part_numbers() {
+        use std::io::Write as _;
+
+        let dir = std::env::temp_dir().join(format!("metocast-slide-order-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("moved.pptx");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        let mut add = |name: &str, xml: &str| {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(xml.as_bytes()).unwrap();
+        };
+        // The closing slide is stored first, one target is absolute, and a section repeats an id.
+        add(
+            "ppt/presentation.xml",
+            r#"<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst><p:sldId id="314" r:id="rId14"/><p:sldId id="315" r:id="rId15"/><p:sldId id="308" r:id="rId7"/></p:sldIdLst><p:extLst><p14:sldId id="308"/></p:extLst></p:presentation>"#,
+        );
+        add(
+            "ppt/_rels/presentation.xml.rels",
+            r#"<Relationships><Relationship Id="rId7" Target="slides/slide6.xml"/><Relationship Id="rId14" Target="slides/slide7.xml"/><Relationship Id="rId15" Target="/ppt/slides/slide10.xml"/></Relationships>"#,
+        );
+        for (number, text) in [(6, "last"), (7, "first"), (10, "second")] {
+            add(
+                &format!("ppt/slides/slide{number}.xml"),
+                &format!(
+                    r#"<p:sld xmlns:a="a" xmlns:p="p"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#
+                ),
+            );
+        }
+        zip.finish().unwrap();
+
+        let mut archive = ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
+        let names = slide_entry_names(&mut archive).unwrap();
+        let text_deck = crate::server::presenter::parse_pptx(path.to_str().unwrap()).unwrap();
+        metocast_core::best_effort::remove_dir_all_if_present(&dir);
+
+        assert_eq!(
+            names,
+            [
+                "ppt/slides/slide7.xml",
+                "ppt/slides/slide10.xml",
+                "ppt/slides/slide6.xml"
+            ]
+        );
+        let texts: Vec<&str> = text_deck
+            .slides
+            .iter()
+            .map(|slide| slide.paragraphs[0].lines[0].as_str())
+            .collect();
+        assert_eq!(texts, ["first", "second", "last"]);
+    }
 }
