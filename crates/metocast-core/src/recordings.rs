@@ -48,8 +48,51 @@ pub struct Recording {
     #[serde(default)]
     pub uploaded: bool,
     pub video_url: Option<String>,
+    /// What its YouTube video says instead of the event's texts.
+    #[serde(default)]
+    pub custom_title: Option<String>,
+    #[serde(default)]
+    pub custom_description: Option<String>,
+    #[serde(default)]
+    pub custom_title_en: Option<String>,
+    #[serde(default)]
+    pub custom_description_en: Option<String>,
+    /// ISO 639 code the YouTube video is marked with; empty from a server without the setting.
+    #[serde(default)]
+    pub language: String,
     #[serde(default)]
     pub uploads: Vec<RecordingUpload>,
+}
+
+/// `PUT /api/recordings/{id}` body: what the recording's YouTube video says. A blank text goes
+/// back to the event's.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct UpdateRecording {
+    pub custom_title: String,
+    pub custom_description: String,
+    pub custom_title_en: String,
+    pub custom_description_en: String,
+    pub language: String,
+}
+
+/// `POST /api/recordings/{id}/subtitles` body.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct AddSubtitles {
+    pub language: String,
+    /// The `.srt` or `.vtt` file's text.
+    pub text: String,
+    pub offset_seconds: f64,
+}
+
+/// A stored caption track.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitlesResult {
+    pub captions: u32,
+    /// `false` while the recording has no YouTube video; the upload sends it when it finishes.
+    pub sent_to_youtube: bool,
 }
 
 /// `POST /api/events/{id}/recordings/flag-upload` body.

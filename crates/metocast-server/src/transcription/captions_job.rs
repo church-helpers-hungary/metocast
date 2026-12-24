@@ -5,8 +5,9 @@
 //! Jobs run on their own `captions` queue so a 40-minute job never holds up `platform_sync`.
 
 use metocast_core::best_effort::{LogFailed, LogGone};
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use axum::{
@@ -25,14 +26,17 @@ use metocast_transcription::retime::{RetimeOptions, retime};
 use metocast_transcription::segmenter::{Segment, SegmentEvent, Segmenter, SegmenterConfig};
 use serde_json::json;
 use sqlx::PgPool;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{Notify, RwLock, mpsc};
 use uuid::Uuid;
 
 use super::fatal_reason;
 use crate::connectors::youtube;
 use crate::database::settings;
 use crate::queue::{self, Job};
+use crate::recording_youtube::has_live_transcript;
 use crate::server::AppState;
+use crate::server::websocket::broadcast_notification;
+use crate::server::ws_client::ClientTx;
 
 pub const CAPTIONS_QUEUE: &str = "captions";
 const JOB_TYPE: &str = "youtube.captions";
@@ -44,7 +48,23 @@ const PROGRESS_EVERY: Duration = Duration::from_secs(5);
 // ponytail: the cut lands wherever 50 minutes falls, even mid-sentence; cut at a pause if it shows.
 const CONNECTION_AUDIO_MS: u64 = 50 * 60 * 1_000;
 
+type WsClients = Arc<RwLock<HashMap<Uuid, ClientTx>>>;
+
 static WAKE: LazyLock<Notify> = LazyLock::new(Notify::new);
+
+const NOT_CONFIGURED: &str = "OpenAI is not configured";
+const NO_CREDIT: &str = "OpenAI has no credit left";
+const INVALID_KEY: &str = "OpenAI rejected the API key";
+
+/// Failures someone has to fix first: trying again would only fail again, and hide the error.
+fn needs_a_person(error: &str) -> bool {
+    [NOT_CONFIGURED, NO_CREDIT, INVALID_KEY].contains(&error)
+}
+
+/// Has the worker look at its queue now.
+pub fn wake() {
+    WAKE.notify_one();
+}
 
 /// Queues captions for `recording_id`; a pending job for it is reused.
 ///
@@ -70,17 +90,9 @@ pub async fn store_track(pool: &PgPool, recording_id: Uuid, language: &str, srt_
         .map_err(|e| e.to_string())
         .and_then(|text| parse_cues(&text));
     let stored = match cues {
-        Ok(cues) => sqlx::query(
-            "INSERT INTO caption_tracks (recording_id, language, vtt) VALUES ($1, $2, $3) \
-             ON CONFLICT (recording_id, language) DO UPDATE SET vtt = EXCLUDED.vtt, updated_at = now()",
-        )
-        .bind(recording_id)
-        .bind(language)
-        .bind(render_vtt(&cues))
-        .execute(pool)
-        .await
-        .map(drop)
-        .map_err(|e| e.to_string()),
+        Ok(cues) => store_vtt(pool, recording_id, language, &render_vtt(&cues), 0)
+            .await
+            .map_err(|e| e.to_string()),
         Err(e) => Err(e),
     };
     if let Err(e) = stored {
@@ -88,10 +100,118 @@ pub async fn store_track(pool: &PgPool, recording_id: Uuid, language: &str, srt_
     }
 }
 
+/// Keeps `vtt` as the recording's caption track in `language`, replacing the one there.
+///
+/// # Errors
+/// Returns the database error.
+pub async fn store_vtt(
+    pool: &PgPool,
+    recording_id: Uuid,
+    language: &str,
+    vtt: &str,
+    offset_ms: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO caption_tracks (recording_id, language, vtt, offset_ms) \
+         VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (recording_id, language) DO UPDATE SET vtt = EXCLUDED.vtt, \
+             offset_ms = EXCLUDED.offset_ms, updated_at = now()",
+    )
+    .bind(recording_id)
+    .bind(language)
+    .bind(vtt)
+    .bind(offset_ms)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Drops the recording's waiting and failed AI caption jobs, since it has English captions from
+/// elsewhere. `false`, with nothing dropped, while one is running.
+///
+/// # Errors
+/// Returns the database error.
+pub async fn withdraw(pool: &PgPool, recording_id: Uuid) -> Result<bool, sqlx::Error> {
+    let running: bool = sqlx::query_scalar(
+        "WITH mine AS (SELECT id, status FROM job_queue \
+             WHERE queue = $1 AND payload->>'recording_id' = $2), \
+         dropped AS (DELETE FROM job_queue WHERE status IN ('pending', 'dead') \
+             AND id IN (SELECT id FROM mine) \
+             AND NOT EXISTS (SELECT 1 FROM mine WHERE status = 'processing')) \
+         SELECT EXISTS (SELECT 1 FROM mine WHERE status = 'processing')",
+    )
+    .bind(CAPTIONS_QUEUE)
+    .bind(recording_id.to_string())
+    .fetch_one(pool)
+    .await?;
+    Ok(!running)
+}
+
+/// The recording's finished YouTube upload.
+///
+/// # Errors
+/// Returns the database error.
+pub async fn youtube_video(
+    pool: &PgPool,
+    recording_id: Uuid,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT video_id FROM recording_uploads WHERE recording_id = $1 \
+         AND platform = 'youtube' AND state = 'completed' AND video_id <> ''",
+    )
+    .bind(recording_id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Sends the stored track in `language` to the recording's YouTube video, in place of the one the
+/// video has in that language. `false` when there is no such track, or no video yet.
+///
+/// # Errors
+/// Says why YouTube did not take it.
+pub async fn send_track(pool: &PgPool, recording_id: Uuid, language: &str) -> anyhow::Result<bool> {
+    let track: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT vtt, youtube_caption_id FROM caption_tracks \
+         WHERE recording_id = $1 AND language = $2",
+    )
+    .bind(recording_id)
+    .bind(language)
+    .fetch_optional(pool)
+    .await?;
+    let (Some((vtt, sent_before)), Some(video_id)) =
+        (track, youtube_video(pool, recording_id).await?)
+    else {
+        return Ok(false);
+    };
+    let token = youtube::load_tokens(pool)
+        .await
+        .ok_or_else(|| anyhow::anyhow!("YouTube is not connected"))?
+        .access_token;
+    let existing = match sent_before {
+        Some(id) => Some(id),
+        // One added in YouTube Studio is replaced too, not doubled.
+        None => youtube::find_caption(&token, &video_id, language).await?,
+    };
+    let caption_id =
+        youtube::upload_caption(&token, &video_id, existing.as_deref(), &vtt, language).await?;
+    sqlx::query(
+        "UPDATE caption_tracks SET youtube_caption_id = $1, video_id = $2, updated_at = now() \
+         WHERE recording_id = $3 AND language = $4",
+    )
+    .bind(&caption_id)
+    .bind(&video_id)
+    .bind(recording_id)
+    .bind(language)
+    .execute(pool)
+    .await?;
+    tracing::info!(recording = %recording_id, language, "captions: sent to YouTube");
+    Ok(true)
+}
+
 /// Called when a YouTube upload finishes: sends the stored tracks, then has English made when
 /// none was given and that is switched on.
-pub async fn after_upload(pool: &PgPool, recording_id: Uuid) {
-    let has_english = upload_tracks(pool, recording_id).await;
+pub async fn after_upload(pool: &PgPool, ws_clients: &WsClients, recording_id: Uuid) {
+    let has_english = upload_tracks(pool, ws_clients, recording_id).await;
     let config: OpenAiConfig = settings::get_json(pool, OPENAI_CONFIG_KEY).await;
     if config.is_configured()
         && config.auto_youtube_captions
@@ -103,60 +223,26 @@ pub async fn after_upload(pool: &PgPool, recording_id: Uuid) {
 }
 
 /// Uploads every stored track to the recording's YouTube video. Returns whether one is English.
-async fn upload_tracks(pool: &PgPool, recording_id: Uuid) -> bool {
-    let tracks: Vec<(String, String, Option<String>)> = sqlx::query_as(
-        "SELECT language, vtt, youtube_caption_id FROM caption_tracks WHERE recording_id = $1",
-    )
-    .bind(recording_id)
-    .fetch_all(pool)
-    .await
-    .unwrap_or_default();
-    let has_english = tracks.iter().any(|(language, ..)| language == "en");
-    let video_id: Option<String> = sqlx::query_scalar(
-        "SELECT video_id FROM recording_uploads WHERE recording_id = $1 \
-         AND platform = 'youtube' AND state = 'completed' AND video_id <> ''",
-    )
-    .bind(recording_id)
-    .fetch_optional(pool)
-    .await
-    .ok()
-    .flatten();
-    let (Some(video_id), false) = (video_id, tracks.is_empty()) else {
-        return has_english;
-    };
-    let Some(token) = youtube::load_tokens(pool).await else {
-        tracing::warn!(recording = %recording_id, "captions: YouTube is not connected");
-        return has_english;
-    };
-    for (language, vtt, existing) in tracks {
-        match youtube::upload_caption(
-            &token.access_token,
-            &video_id,
-            existing.as_deref(),
-            &vtt,
-            &language,
-        )
-        .await
-        {
-            Ok(caption_id) => {
-                sqlx::query(
-                    "UPDATE caption_tracks SET youtube_caption_id = $1, video_id = $2, updated_at = now() \
-                     WHERE recording_id = $3 AND language = $4",
-                )
-                .bind(&caption_id)
-                .bind(&video_id)
-                .bind(recording_id)
-                .bind(&language)
-                .execute(pool)
-                .await.log_failed();
-                tracing::info!(recording = %recording_id, %language, "captions: sent to YouTube");
-            }
-            Err(e) => {
-                tracing::warn!(recording = %recording_id, %language, "captions: YouTube refused: {e}")
-            }
+async fn upload_tracks(pool: &PgPool, ws_clients: &WsClients, recording_id: Uuid) -> bool {
+    let languages: Vec<String> =
+        sqlx::query_scalar("SELECT language FROM caption_tracks WHERE recording_id = $1")
+            .bind(recording_id)
+            .fetch_all(pool)
+            .await
+            .unwrap_or_default();
+    for language in &languages {
+        if let Err(e) = send_track(pool, recording_id, language).await {
+            tracing::warn!(recording = %recording_id, %language, "captions: not sent: {e:#}");
+            // Nothing sends it again by itself, so the operator has to know.
+            broadcast_notification(
+                ws_clients,
+                "error",
+                &format!("The {language} captions did not reach the YouTube video: {e}. Add them again from the recording's YouTube page."),
+            )
+            .await;
         }
     }
-    has_english
+    languages.iter().any(|language| language == "en")
 }
 
 pub fn spawn_worker(state: AppState) {
@@ -184,16 +270,22 @@ pub fn spawn_worker(state: AppState) {
                 };
                 let result = run(&state, &job).await;
                 heartbeat.abort();
-                let recorded = match result {
+                let recorded = match &result {
                     Ok(()) => queue::complete(&state.pool, job.id).await,
                     Err(error) => {
                         tracing::error!("captions: job {} failed: {error}", job.id);
-                        queue::fail(&state.pool, &job, &error).await
+                        if needs_a_person(error) {
+                            queue::bury(&state.pool, job.id, error).await
+                        } else {
+                            queue::fail(&state.pool, &job, error).await
+                        }
                     }
                 };
                 if let Err(e) = recorded {
                     tracing::error!("captions: could not record the outcome of {}: {e}", job.id);
                 }
+                // Only now: a client reads the job again as soon as it hears this.
+                broadcast_outcome(&state, &job, &result).await;
             }
             tokio::select! {
                 () = WAKE.notified() => {}
@@ -211,6 +303,8 @@ async fn broadcast(
     progress: f64,
     error: Option<&str>,
 ) {
+    // Offered in place of the AI captions that failed.
+    let live_transcript = error.is_some() && has_live_transcript(&state.pool, recording_id).await;
     let message = json!({
         "type": "captions.job.state",
         "jobId": job.id,
@@ -218,6 +312,7 @@ async fn broadcast(
         "state": status,
         "progress": progress,
         "error": error,
+        "liveTranscript": live_transcript,
     })
     .to_string();
     for tx in state.ws_clients.read().await.values() {
@@ -226,15 +321,24 @@ async fn broadcast(
     }
 }
 
+fn recording_of(job: &Job) -> Result<Uuid, String> {
+    serde_json::from_value(job.payload["recording_id"].clone())
+        .map_err(|e| format!("unreadable job payload: {e}"))
+}
+
 async fn run(state: &AppState, job: &Job) -> Result<(), String> {
-    let recording_id: Uuid = serde_json::from_value(job.payload["recording_id"].clone())
-        .map_err(|e| format!("unreadable job payload: {e}"))?;
-    let result = caption(state, job, recording_id).await;
-    match &result {
+    caption(state, job, recording_of(job)?).await
+}
+
+async fn broadcast_outcome(state: &AppState, job: &Job, result: &Result<(), String>) {
+    // A job that names no recording has no page to tell; its error is logged.
+    let Ok(recording_id) = recording_of(job) else {
+        return;
+    };
+    match result {
         Ok(()) => broadcast(state, job, recording_id, "succeeded", 1.0, None).await,
         Err(error) => broadcast(state, job, recording_id, "failed", 0.0, Some(error)).await,
     }
-    result
 }
 
 async fn caption(state: &AppState, job: &Job, recording_id: Uuid) -> Result<(), String> {
@@ -255,7 +359,7 @@ async fn caption(state: &AppState, job: &Job, recording_id: Uuid) -> Result<(), 
     };
     let config: OpenAiConfig = settings::get_json(&state.pool, OPENAI_CONFIG_KEY).await;
     if !config.is_configured() {
-        return Err("OpenAI is not configured".to_string());
+        return Err(NOT_CONFIGURED.to_string());
     }
     broadcast(state, job, recording_id, "running", 0.0, None).await;
     tracing::info!(recording = %recording_id, %path, "captions: transcribing");
@@ -427,8 +531,8 @@ where
         };
         if let Some(reason) = fatal_reason(&error, server_error.as_deref()) {
             return Err(match reason.as_str() {
-                "noCredit" => "OpenAI has no credit left".to_string(),
-                _ => "OpenAI rejected the API key".to_string(),
+                "noCredit" => NO_CREDIT.to_string(),
+                _ => INVALID_KEY.to_string(),
             });
         }
         if audio_tx.is_some() {
@@ -496,5 +600,17 @@ pub async fn vtt_route(State(state): State<AppState>, Path(id): Path<Uuid>) -> R
             Json(json!({ "error": e.to_string() })),
         )
             .into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_failures_a_retry_can_fix_are_retried() {
+        assert!(needs_a_person(NO_CREDIT));
+        assert!(needs_a_person(INVALID_KEY));
+        assert!(!needs_a_person("the translation connection dropped: reset"));
     }
 }

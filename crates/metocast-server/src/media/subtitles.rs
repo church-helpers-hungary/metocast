@@ -12,6 +12,11 @@ const STEP_SECONDS: f64 = 0.1;
 /// A transcript ending this far past the program can't be timed to the picture.
 const OVERHANG_SECONDS: f64 = 1.0;
 
+/// Whether `code` looks like an ISO 639 language code: `hu`, `en`.
+pub(crate) fn is_language(code: &str) -> bool {
+    (2..=3).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_lowercase())
+}
+
 /// The cues of `.srt` or `.vtt` `path`, refusing anything else before a job is queued.
 pub fn read(source: &SubtitleSource) -> Result<Vec<Cue>, String> {
     let path = Path::new(&source.path);
@@ -21,9 +26,8 @@ pub fn read(source: &SubtitleSource) -> Result<Vec<Cue>, String> {
     if !path.is_absolute() || !supported {
         return Err(format!("not an .srt or .vtt file: {}", source.path));
     }
-    let language = &source.language;
-    if !(2..=3).contains(&language.len()) || !language.bytes().all(|b| b.is_ascii_lowercase()) {
-        return Err(format!("not a language code: {language}"));
+    if !is_language(&source.language) {
+        return Err(format!("not a language code: {}", source.language));
     }
     let text =
         std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", source.path))?;

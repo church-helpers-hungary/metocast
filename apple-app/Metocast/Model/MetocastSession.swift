@@ -43,6 +43,8 @@ final class MetocastSession {
     private(set) var transcriptCredit: CreditRecord?
     /// The latest step of a stored transcript's AI clean-up.
     private(set) var transcriptCleanup: TranscriptCleanup?
+    /// Bumped when an AI captions job runs, finishes or fails, so an open page reads it again.
+    private(set) var captionsRevision = 0
     /// Why the server turned down the last transcript start; the next start clears it.
     private(set) var transcriptRefusal: String?
     private(set) var camera: CameraState?
@@ -532,6 +534,23 @@ final class MetocastSession {
         try await client.recordings(eventId: eventId)
     }
 
+    /// Stores what a recording's YouTube video says; `updateYouTubeVideo` sends it.
+    func updateRecording(id: String, details: RecordingDetailsRecord) async throws {
+        try await client.updateRecording(id: id, details: details)
+    }
+
+    func updateYouTubeVideo(id: String) async throws { try await client.updateYoutubeVideo(id: id) }
+
+    func addSubtitles(id: String, language: String, text: String, offset: Double) async throws -> SubtitlesResultRecord {
+        try await client.addRecordingSubtitles(id: id, language: language, text: text, offsetSeconds: offset)
+    }
+
+    func subtitlesFromTranscript(id: String, delay: Double?) async throws -> SubtitlesResultRecord {
+        try await client.subtitlesFromTranscript(id: id, delaySeconds: delay)
+    }
+
+    func generateCaptions(id: String) async throws { try await client.generateCaptions(id: id) }
+
     /// Marks a recording for upload, then reloads the list.
     func flagUpload(eventId: String, recordingId: String, platforms: [String]) async throws {
         try await client.flagUpload(eventId: eventId, recordingId: recordingId, platforms: platforms)
@@ -955,6 +974,18 @@ final class MetocastSession {
                 ? String(localized: "Couldn't do that: \(words)")
                 : String(localized: "Started: \(started.joined(separator: ", ")) · \(words)")
             onActivity(ActivityItem(icon: "exclamationmark.triangle", title: title, isAlert: true))
+        case .event(.captionsJob(_, let state, let error, let liveTranscript)):
+            captionsRevision += 1
+            if state == "failed" {
+                let why = error ?? ""
+                onActivity(ActivityItem(
+                    icon: "captions.bubble",
+                    title: liveTranscript
+                        ? String(localized: "English captions failed: \(why). The live transcript can make them instead: open the recording's YouTube page in its event.")
+                        : String(localized: "English captions failed: \(why). Try again from the recording's YouTube page in its event."),
+                    isAlert: true
+                ))
+            }
         case .event(.uploadProgress(let recordingId, let platform, let done, let total)):
             applyUpload(recordingId, platform, state: "uploading", progress: (done, total))
         case .event(.uploadCompleted(let recordingId, let platform, let videoUrl)):

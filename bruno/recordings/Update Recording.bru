@@ -1,0 +1,36 @@
+meta {
+  name: Update Recording
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{baseUrl}}/api/recordings/{{recordingId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+body:json {
+  {
+    "custom_title": "Advent 4. vasárnapja",
+    "custom_description": "00:00 Kezdés",
+    "custom_title_en": "Fourth Sunday of Advent",
+    "custom_description_en": "00:00 Start",
+    "language": "hu"
+  }
+}
+
+docs {
+  Stores what the recording's YouTube video says. A field left out keeps its
+  value; a blank text goes back to the event's. "Update YouTube Video" sends it.
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+}

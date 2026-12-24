@@ -2195,7 +2195,12 @@ async fn caption_program(
             .await;
         }
         // An upload that already finished gets the new tracks now.
-        crate::transcription::captions_job::after_upload(&state.pool, recording_id).await;
+        crate::transcription::captions_job::after_upload(
+            &state.pool,
+            &state.ws_clients,
+            recording_id,
+        )
+        .await;
         let portrait: Option<Uuid> =
             sqlx::query_scalar("SELECT id FROM recordings WHERE file_path = $1")
                 .bind(&payload.portrait_output_path)
@@ -2212,7 +2217,12 @@ async fn caption_program(
                 )
                 .await;
             }
-            crate::transcription::captions_job::after_upload(&state.pool, portrait).await;
+            crate::transcription::captions_job::after_upload(
+                &state.pool,
+                &state.ws_clients,
+                portrait,
+            )
+            .await;
         }
     }
     tracing::info!(program = %payload.program_job_id, transcripts = placed.len(), "media: transcripts added to a finished program");

@@ -27,6 +27,9 @@ Only the English text is kept. The Hungarian source is never transcribed, so it 
 **Sanctum:** **Stored transcripts**, linked from the dashboard's English transcript card
 (`/transcripts`). It has the same list, reader, downloads, clean-up and delete.
 
+A stored transcript can also become the English captions of a recording's YouTube video, without
+OpenAI: see [YouTube video of a recording](youtube-video.md#captions-from-the-live-transcript).
+
 The session that is live now cannot be deleted or cleaned up until it stops.
 
 ## Live caption delivery

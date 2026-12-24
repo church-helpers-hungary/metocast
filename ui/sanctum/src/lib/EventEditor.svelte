@@ -20,6 +20,7 @@
     Button,
     Tooltip,
     Icon,
+    Dialog,
   } from '@metocast/design-system';
   import type { ReferenceResult } from '@metocast/design-system';
   import {
@@ -36,7 +37,7 @@
     getTitleTemplateEn,
     translateEventTitle,
     listRecordings,
-    generateRecordingCaptions,
+    updateYoutubeVideo,
     renderTitle,
     DEFAULT_TITLE_TEMPLATE,
     DEFAULT_TITLE_TEMPLATE_EN,
@@ -53,6 +54,8 @@
   import { dateLong, toDateInput, toTimeInput, fromDateTimeInput } from '$lib/format';
   import NotifBell from '$lib/NotifBell.svelte';
   import TitlePreview from '$lib/TitlePreview.svelte';
+  import RecordingVideo from '$lib/RecordingVideo.svelte';
+  import { refusal } from '$lib/refusal';
 
   let { eventId }: { eventId?: string } = $props();
 
@@ -87,22 +90,38 @@
   let templateEn = $state(DEFAULT_TITLE_TEMPLATE_EN);
   let recordings = $state<Recording[]>([]);
 
-  /** Only video and AAC files can be decoded for captions. */
-  const captionable = (recording: Recording) => /\.(mov|mp4|m4a)$/i.test(recording.filePath);
+  /** The recording whose YouTube video is being edited. */
+  let editing = $state<Recording | null>(null);
 
-  async function captionRecording(recording: Recording) {
+  // Videos already on YouTube with the event's old description; asked about after a save.
+  let storedDescription = '';
+  let behind = $state<Recording[]>([]);
+  let updatingVideos = $state(false);
+
+  const showsEventDescription = (recording: Recording) =>
+    !recording.customDescription &&
+    recording.uploads.some((u) => u.platform === 'youtube' && u.state === 'completed');
+
+  async function updateVideos() {
+    updatingVideos = true;
     try {
-      await generateRecordingCaptions(recording.id);
-      notify({ tier: 'ok', kind: 'Captions', source: 'Core', title: $_('editor.captionsQueued') });
+      for (const recording of behind) await updateYoutubeVideo(recording.id);
+      notify({
+        tier: 'ok',
+        kind: $_('video.title'),
+        source: 'YouTube',
+        title: $_('video.updated'),
+      });
     } catch (e) {
       notify({
         tier: 'error',
-        kind: 'Captions',
-        source: 'Core',
-        title: $_('editor.captionsFailed'),
-        body: String(e),
+        kind: $_('video.title'),
+        source: 'YouTube',
+        title: $_('video.failed'),
+        body: refusal(e),
       });
     }
+    goto(resolve('/events'));
   }
   let pastSpeakers = $state<string[]>([]);
 
@@ -276,6 +295,7 @@
       time = toTimeInput(e.dateTime);
       speaker = e.speaker;
       description = e.description;
+      storedDescription = e.description;
       autoUpload = e.autoUploadEnabled;
       existingConnections = e.connections;
       jobs = await listJobs('platform_sync').catch(() => []);
@@ -478,7 +498,14 @@
     try {
       if (eventId) await updateEvent(eventId, payload);
       else await createEvent(payload);
-      goto(resolve('/events'));
+      // Clearing the description leaves YouTube's as it is, so there is nothing to ask then.
+      if (eventId && payload.description && payload.description !== storedDescription) {
+        // Read again: an upload may have finished since the page opened. The event is saved
+        // either way, so a failure here falls back to what the page knows.
+        recordings = await listRecordings(eventId).catch(() => recordings);
+        behind = recordings.filter(showsEventDescription);
+      }
+      if (!behind.length) goto(resolve('/events'));
     } catch (e) {
       // Report and keep every entered value (task 7.2).
       notify({
@@ -673,15 +700,9 @@
                 last={index === recordings.length - 1}
               >
                 {#snippet control()}
-                  {#if captionable(recording)}
-                    <Button
-                      variant="quiet"
-                      compact
-                      onclick={() => void captionRecording(recording)}
-                    >
-                      {$_('editor.captions')}
-                    </Button>
-                  {/if}
+                  <Button variant="quiet" compact onclick={() => (editing = recording)}>
+                    {$_('video.open')}
+                  </Button>
                 {/snippet}
               </Row>
             {/each}
@@ -730,6 +751,40 @@
     onsecondary={() => goto(resolve('/events'))}
     bottom="0"
   />
+{/if}
+
+{#if editing}
+  <RecordingVideo
+    recording={editing}
+    title={autoTitle}
+    titleEn={autoTitleEn}
+    {description}
+    onclose={() => (editing = null)}
+    onsaved={(saved) => {
+      recordings = recordings.map((r) => (r.id === saved.id ? saved : r));
+      if (editing) editing = saved;
+    }}
+  />
+{/if}
+
+{#if behind.length}
+  <Dialog
+    open
+    modalOnly
+    title={$_('video.behind')}
+    eyebrow={$_('video.title')}
+    onclose={() => goto(resolve('/events'))}
+  >
+    <p class="ask">{$_('video.behindBody')}</p>
+    {#snippet footer()}
+      <Button disabled={updatingVideos} onclick={() => goto(resolve('/events'))}>
+        {$_('video.behindNo')}
+      </Button>
+      <Button variant="primary" loading={updatingVideos} onclick={updateVideos}>
+        {$_('video.behindYes')}
+      </Button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 <style>
@@ -785,6 +840,9 @@
     top: 0;
     z-index: 5;
     margin: 0 20px 20px;
+  }
+  .ask {
+    margin: 0;
   }
   .note {
     padding: 24px 32px;

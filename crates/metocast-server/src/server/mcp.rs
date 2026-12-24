@@ -92,6 +92,10 @@ const REST: &[(&str, &str, &str, &str)] = &[
     ("GET", "/recordings/untracked", "recordings.untracked.list", "List recording files not yet linked to an event"),
     ("POST", "/recordings/untracked/{id}/assign", "recordings.untracked.assign", "Link an untracked recording to an event"),
     ("DELETE", "/recordings/untracked/{id}", "recordings.untracked.delete", "Forget an untracked recording, optionally deleting the file"),
+    ("PUT", "/recordings/{id}", "recordings_update", "Change the YouTube title, description (Hungarian and English) and language stored for a recording; recordings_youtube_update sends them to a video already uploaded"),
+    ("POST", "/recordings/{id}/youtube", "recordings_youtube_update", "Send a recording's stored title, description and language to its video on YouTube"),
+    ("POST", "/recordings/{id}/subtitles", "recordings_subtitles_add", "Give a recording a caption file (replaces that language's track and sends it to YouTube)"),
+    ("POST", "/recordings/{id}/subtitles/from-transcript", "recordings_subtitles_from_transcript", "Make a recording's English captions from the live transcript, without OpenAI, and send them to YouTube"),
     ("POST", "/recordings/{id}/captions", "recordings_captions_create", "Queue English captions for a recording"),
     ("GET", "/recordings/{id}/captions.vtt", "recordings_captions_vtt", "Read a recording's English captions as WebVTT"),
     ("GET", "/transcripts", "transcripts_list", "List stored live transcripts, newest first"),
@@ -315,7 +319,7 @@ impl Tool {
                     "cleanup",
                     // sends the sermon title to OpenAI
                     "translate",
-                    // replaces a finished program's caption track and sends it to YouTube
+                    // replaces a caption track and sends it to YouTube
                     "subtitles",
                 ])
                 || label.contains(".stream.")
@@ -323,6 +327,8 @@ impl Tool {
                 || label == "recorders.stop"
                 // the image it replaces is not kept
                 || matches!(label, "presenter_welcome_photo_set" | "presenter_welcome_logo_set")
+                // overwrites what the public sees on the video
+                || label == "recordings_youtube_update"
                 || label.ends_with("commands.send"));
         let idempotent = read_only
             || matches!(method, "PUT" | "DELETE")
@@ -1726,6 +1732,9 @@ mod tests {
             "media_programs_subtitles",
             "presenter_welcome_photo_set",
             "presenter_welcome_logo_set",
+            "recordings_youtube_update",
+            "recordings_subtitles_add",
+            "recordings_subtitles_from_transcript",
             "events_stream_start",
             "events_stream_stop",
         ] {

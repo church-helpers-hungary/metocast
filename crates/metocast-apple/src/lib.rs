@@ -40,7 +40,7 @@ use metocast_core::{
         PresentationStatus, PresenterCommand, PresenterState, PresenterTheme, ProductionCommand,
         ServerEvent, SlideContent, SvgSlideContent,
     },
-    recordings::Recording,
+    recordings::{AddSubtitles, Recording, SubtitlesResult, UpdateRecording},
     slides::{CreateSongSlides, DeckMatch, HighlightPart, PptFile, SongSlides, WelcomeSettings},
     transcription::{CreditStatus, StoredTranscript, TranscriptionState, TranscriptionStatus},
 };
@@ -806,6 +806,8 @@ pub struct QueueJobRecord {
     pub id: String,
     pub queue: String,
     pub job_type: String,
+    /// The recording a `captions` job works on.
+    pub recording_id: Option<String>,
     pub status: String,
     pub attempts: i32,
     pub max_attempts: i32,
@@ -1209,8 +1211,33 @@ pub struct RecordingRecord {
     pub event_id: Option<String>,
     pub event_title: Option<String>,
     pub file_path: String,
+    /// What its YouTube video says instead of the event's texts; empty for the event's.
+    pub custom_title: String,
+    pub custom_description: String,
+    pub custom_title_en: String,
+    pub custom_description_en: String,
+    /// ISO 639 code the YouTube video is marked with; empty from an older server.
+    pub language: String,
     /// One per platform it was flagged for.
     pub uploads: Vec<UploadRecord>,
+}
+
+/// What a recording's YouTube video says. A blank text goes back to the event's.
+#[derive(Clone, uniffi::Record)]
+pub struct RecordingDetailsRecord {
+    pub custom_title: String,
+    pub custom_description: String,
+    pub custom_title_en: String,
+    pub custom_description_en: String,
+    pub language: String,
+}
+
+/// A stored caption track.
+#[derive(Clone, uniffi::Record)]
+pub struct SubtitlesResultRecord {
+    pub captions: u32,
+    /// `false` while the recording has no YouTube video; the upload sends it when it finishes.
+    pub sent_to_youtube: bool,
 }
 
 /// One platform's upload of a recording.
@@ -1464,6 +1491,15 @@ pub enum AppleEvent {
         state: String,
         progress: f64,
         error: Option<String>,
+    },
+    /// An AI captions job for a recording runs, finished or failed.
+    CaptionsJob {
+        recording_id: String,
+        /// `running`, `succeeded` or `failed`.
+        state: String,
+        error: Option<String>,
+        /// It failed, but the live transcript can make the captions instead.
+        live_transcript: bool,
     },
     /// Bytes sent so far for one platform's upload of a recording.
     UploadProgress {
@@ -2119,6 +2155,78 @@ impl AppleClient {
             .run(async move { client.all_recordings().await })
             .await?;
         Ok(recordings.into_iter().map(Into::into).collect())
+    }
+
+    /// Stores what a recording's YouTube video says; `update_youtube_video` sends it.
+    pub async fn update_recording(
+        &self,
+        id: String,
+        details: RecordingDetailsRecord,
+    ) -> Result<(), AppleError> {
+        let id = parse_id(&id)?;
+        let client = self.client.clone();
+        let details = UpdateRecording {
+            custom_title: details.custom_title,
+            custom_description: details.custom_description,
+            custom_title_en: details.custom_title_en,
+            custom_description_en: details.custom_description_en,
+            language: details.language,
+        };
+        self.run(async move { client.update_recording(id, details).await })
+            .await?;
+        Ok(())
+    }
+
+    /// Sends the stored texts and language to the recording's video on YouTube.
+    pub async fn update_youtube_video(&self, id: String) -> Result<(), AppleError> {
+        let id = parse_id(&id)?;
+        let client = self.client.clone();
+        self.run(async move { client.update_youtube_video(id).await })
+            .await
+    }
+
+    /// Gives a recording the text of an `.srt` or `.vtt` file as its captions in `language`.
+    pub async fn add_recording_subtitles(
+        &self,
+        id: String,
+        language: String,
+        text: String,
+        offset_seconds: f64,
+    ) -> Result<SubtitlesResultRecord, AppleError> {
+        let id = parse_id(&id)?;
+        let client = self.client.clone();
+        let subtitles = AddSubtitles {
+            language,
+            text,
+            offset_seconds,
+        };
+        let result = self
+            .run(async move { client.add_recording_subtitles(id, subtitles).await })
+            .await?;
+        Ok(result.into())
+    }
+
+    /// English captions from the live transcript, which trails the speech by `delay_seconds`
+    /// (the OpenAI connector's lag when `None`).
+    pub async fn subtitles_from_transcript(
+        &self,
+        id: String,
+        delay_seconds: Option<f64>,
+    ) -> Result<SubtitlesResultRecord, AppleError> {
+        let id = parse_id(&id)?;
+        let client = self.client.clone();
+        let result = self
+            .run(async move { client.subtitles_from_transcript(id, delay_seconds).await })
+            .await?;
+        Ok(result.into())
+    }
+
+    /// Queues AI-made English captions; the job shows on the `captions` queue.
+    pub async fn generate_captions(&self, id: String) -> Result<(), AppleError> {
+        let id = parse_id(&id)?;
+        let client = self.client.clone();
+        self.run(async move { client.generate_captions(id).await })
+            .await
     }
 
     /// Marks a recording to be uploaded to YouTube.
@@ -2893,6 +3001,7 @@ impl From<QueueJob> for QueueJobRecord {
             id: job.id.to_string(),
             queue: job.queue,
             job_type: job.job_type,
+            recording_id: job.payload["recording_id"].as_str().map(str::to_string),
             status: job.status,
             attempts: job.attempts,
             max_attempts: job.max_attempts,
@@ -3039,6 +3148,15 @@ impl From<UntrackedRecording> for UntrackedRecordingRecord {
     }
 }
 
+impl From<SubtitlesResult> for SubtitlesResultRecord {
+    fn from(result: SubtitlesResult) -> Self {
+        Self {
+            captions: result.captions,
+            sent_to_youtube: result.sent_to_youtube,
+        }
+    }
+}
+
 impl From<Recording> for RecordingRecord {
     fn from(recording: Recording) -> Self {
         Self {
@@ -3054,6 +3172,11 @@ impl From<Recording> for RecordingRecord {
             event_id: recording.event_id.map(|id| id.to_string()),
             event_title: recording.event_title,
             file_path: recording.file_path,
+            custom_title: recording.custom_title.unwrap_or_default(),
+            custom_description: recording.custom_description.unwrap_or_default(),
+            custom_title_en: recording.custom_title_en.unwrap_or_default(),
+            custom_description_en: recording.custom_description_en.unwrap_or_default(),
+            language: recording.language,
             uploads: recording
                 .uploads
                 .into_iter()
@@ -3372,6 +3495,17 @@ impl From<ServerEvent> for AppleEvent {
                 state: progress.state.as_str().to_string(),
                 progress: progress.progress,
                 error: progress.error,
+            },
+            ServerEvent::CaptionsJobState {
+                recording_id,
+                state,
+                error,
+                live_transcript,
+            } => Self::CaptionsJob {
+                recording_id: recording_id.to_string(),
+                state,
+                error,
+                live_transcript,
             },
             ServerEvent::ConnectorState(ConnectorState::Other)
             | ServerEvent::TranscriptionPartial { .. }

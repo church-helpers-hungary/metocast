@@ -239,6 +239,125 @@ pub fn paths() -> Value {
             &[],
         ),
     );
+    let missing = ("404", "No such recording");
+    let video = json!({ "type": "string", "description": "YouTube video ID" });
+    let kept = |what: &str| {
+        (
+            "200",
+            "The track is stored; `sentToYoutube` is false until the recording has a video",
+            Some(object(
+                json!({
+                    "language": text(),
+                    "captions": { "type": "integer", "description": what },
+                    "sentToYoutube": flag(),
+                }),
+                &["language", "captions", "sentToYoutube"],
+            )),
+        )
+    };
+    put(
+        "/recordings/{id}",
+        "put",
+        op(
+            "Change what a recording's YouTube video says. A field left out keeps its value, and a \
+             blank text goes back to the event's. Only stored: an upload in progress sends it when \
+             it finishes, and `POST /api/recordings/{id}/youtube` sends it to a finished one",
+            "Recordings",
+            vec![path("id")],
+            Some(object(
+                json!({
+                    "custom_title": text(), "custom_description": text(),
+                    "custom_title_en": text(), "custom_description_en": text(),
+                    "language": { "type": "string", "example": "hu", "description": "ISO 639 code of the video's title, description and speech" },
+                }),
+                &[],
+            )),
+            ("200", "The recording", Some(recording())),
+            &[("400", "`language_invalid`"), missing, fault],
+        ),
+    );
+    put(
+        "/recordings/{id}/youtube",
+        "post",
+        op(
+            "Send the recording's title, description and language to its video on YouTube. Texts \
+             that are blank in Metocast stay as they are on YouTube",
+            "Recordings",
+            vec![path("id")],
+            None,
+            (
+                "200",
+                "Updated",
+                Some(object(json!({ "videoId": video }), &["videoId"])),
+            ),
+            &[
+                missing,
+                ("409", "`not_uploaded` or `youtube_not_connected`"),
+                ("502", "YouTube refused; `error` says why"),
+                fault,
+            ],
+        ),
+    );
+    put(
+        "/recordings/{id}/subtitles",
+        "post",
+        op(
+            "Keep an `.srt` or `.vtt` file as the recording's caption track in its language, and \
+             send it to YouTube in place of that language's track. Captions are clipped to the \
+             recording",
+            "Recordings",
+            vec![path("id")],
+            Some(object(
+                json!({
+                    "language": { "type": "string", "example": "en", "description": "ISO 639 code" },
+                    "text": { "type": "string", "description": "The file's text" },
+                    "offset_seconds": { "type": "number", "default": 0, "description": "Added to every caption's time; negative shows them earlier" },
+                }),
+                &["language", "text"],
+            )),
+            kept("Captions kept"),
+            &[
+                (
+                    "400",
+                    "`language_invalid`, `subtitles_outside_recording`, or why the file is unreadable",
+                ),
+                missing,
+                (
+                    "409",
+                    "`captions_running`: AI captions are being made for this recording",
+                ),
+                ("502", "Stored, but YouTube refused it; `error` says why"),
+                fault,
+            ],
+        ),
+    );
+    put(
+        "/recordings/{id}/subtitles/from-transcript",
+        "post",
+        op(
+            "Make the recording's English captions from the live transcript lines spoken while it \
+             ran, and send them to YouTube. Uses the AI-cleaned text where there is one; nothing \
+             is sent to OpenAI",
+            "Recordings",
+            vec![path("id")],
+            Some(object(
+                json!({
+                    "delay_seconds": { "type": "number", "description": "How far the live translation trails the speech; the OpenAI connector's lag when left out" },
+                }),
+                &[],
+            )),
+            kept("Captions made"),
+            &[
+                missing,
+                (
+                    "409",
+                    "`no_live_transcript`, `recording_start_unknown` (a file that was edited, or has no length) or `captions_running`",
+                ),
+                ("502", "Stored, but YouTube refused it; `error` says why"),
+                fault,
+            ],
+        ),
+    );
     put(
         "/events/{id}/recordings/{recording_id}",
         "delete",

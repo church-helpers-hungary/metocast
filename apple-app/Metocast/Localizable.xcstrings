@@ -752,6 +752,26 @@
         }
       }
     },
+    "%lld captions saved; they go up with the video." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld felirat mentve; a videóval együtt kerül ki."
+          }
+        }
+      }
+    },
+    "%lld captions sent to YouTube." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld felirat elküldve a YouTube-ra."
+          }
+        }
+      }
+    },
     "%lld done" : {
       "localizations" : {
         "hu" : {
@@ -982,6 +1002,16 @@
         }
       }
     },
+    "A caption file (.srt or .vtt) replaces the video's captions in that language. The live transcript costs nothing; AI captions use OpenAI credit." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A feliratfájl (.srt vagy .vtt) lecseréli a videó azonos nyelvű feliratát. Az élő átirat ingyenes; az AI-felirat OpenAI-keretet használ."
+          }
+        }
+      }
+    },
     "A second file for phones, 1080 × 1920. It takes about as long again to make." : {
       "localizations" : {
         "hu" : {
@@ -1102,6 +1132,16 @@
         }
       }
     },
+    "Add Caption File…" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feliratfájl hozzáadása…"
+          }
+        }
+      }
+    },
     "AI Agents" : {
       "localizations" : {
         "hu" : {
@@ -1120,6 +1160,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "AI-ügynökök (MCP)"
+          }
+        }
+      }
+    },
+    "AI captions are being made for this recording right now. Try again when they finish." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ehhez a felvételhez épp készül az AI-felirat. Próbálja újra, ha elkészült."
+          }
+        }
+      }
+    },
+    "AI captions are queued or being made." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az AI-felirat sorban áll vagy készül."
+          }
+        }
+      }
+    },
+    "AI captions failed." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az AI-felirat nem sikerült."
+          }
+        }
+      }
+    },
+    "AI captions queued." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az AI-felirat sorba állítva."
           }
         }
       }
@@ -2034,12 +2114,42 @@
         }
       }
     },
+    "Check the Credit at OpenAI" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egyenleg megtekintése az OpenAI oldalán"
+          }
+        }
+      }
+    },
+    "Caption Language" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A felirat nyelve"
+          }
+        }
+      }
+    },
     "Caption Overlay" : {
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Feliratréteg"
+          }
+        }
+      }
+    },
+    "Captions" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Felirat"
           }
         }
       }
@@ -3444,6 +3554,56 @@
         }
       }
     },
+    "English captions failed: %@. The live transcript can make them instead: open the recording's YouTube page in its event." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az angol felirat nem készült el: %@. Az élő átiratból is elkészíthető: nyissa meg a felvétel YouTube-lapját az eseményénél."
+          }
+        }
+      }
+    },
+    "English captions failed: %@. Try again from the recording's YouTube page in its event." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az angol felirat nem készült el: %@. Próbálja újra a felvétel YouTube-lapján, az eseményénél."
+          }
+        }
+      }
+    },
+    "English Captions from Live Transcript" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angol felirat az élő átiratból"
+          }
+        }
+      }
+    },
+    "English Captions with AI" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angol felirat AI-val"
+          }
+        }
+      }
+    },
+    "English Description" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angol leírás"
+          }
+        }
+      }
+    },
     "EXPOSURE" : {
       "localizations" : {
         "hu" : {
@@ -4202,6 +4362,16 @@
         }
       }
     },
+    "Hide Secrets" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titkok elrejtése"
+          }
+        }
+      }
+    },
     "Hide Token" : {
       "localizations" : {
         "hu" : {
@@ -4470,6 +4640,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fekvő"
+          }
+        }
+      }
+    },
+    "Leave a field blank to use the event's text." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Üresen hagyva az esemény szövege kerül ki."
+          }
+        }
+      }
+    },
+    "Live Translation Delay (seconds)" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az élő fordítás késése (másodperc)"
           }
         }
       }
@@ -4830,6 +5020,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Metocast-hangfelvétel"
+          }
+        }
+      }
+    },
+    "Metocast can't tell when this file was recorded, so it can't place the transcript. Add a caption file instead." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nem állapítható meg, mikor készült a felvétel, ezért az átirat nem illeszthető hozzá. Adjon hozzá feliratfájlt."
           }
         }
       }
@@ -5252,6 +5452,16 @@
         }
       }
     },
+    "No caption falls inside the recording. Check the shift." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egy felirat sem esik a felvétel idejére. Ellenőrizze az eltolást."
+          }
+        }
+      }
+    },
     "No Commands" : {
       "localizations" : {
         "hu" : {
@@ -5288,6 +5498,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nincsenek élő eszközök"
+          }
+        }
+      }
+    },
+    "No live transcript was running while this was recorded." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A felvétel alatt nem futott élő átirat."
           }
         }
       }
@@ -5668,6 +5888,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nincs telepítve"
+          }
+        }
+      }
+    },
+    "Not on YouTube yet. What you save here goes up with the video." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Még nincs a YouTube-on. Amit itt ment, a videóval együtt kerül ki."
           }
         }
       }
@@ -7390,6 +7620,16 @@
         }
       }
     },
+    "Saved; it goes to YouTube with the upload." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentve; a feltöltéssel együtt kerül ki."
+          }
+        }
+      }
+    },
     "SD recording" : {
       "localizations" : {
         "hu" : {
@@ -7770,6 +8010,16 @@
         }
       }
     },
+    "Set on this video only; the channel's default stays as it is." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Csak erre a videóra vonatkozik; a csatorna alapbeállítása nem változik."
+          }
+        }
+      }
+    },
     "Set Up Metocast" : {
       "localizations" : {
         "hu" : {
@@ -7816,6 +8066,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beállítások…"
+          }
+        }
+      }
+    },
+    "Shift (seconds)" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eltolás (másodperc)"
           }
         }
       }
@@ -8600,6 +8860,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Szentírás.eu"
+          }
+        }
+      }
+    },
+    "That isn't a language code." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ez nem nyelvkód."
+          }
+        }
+      }
+    },
+    "The video on YouTube still has the old description. Updating also sends the title and language Metocast has, over any changed in YouTube Studio." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A YouTube-on lévő videó még a régi leírást mutatja. A frissítés a Metocastban lévő címet és nyelvet is elküldi, a YouTube Stúdióban módosítottak helyére."
+          }
+        }
+      }
+    },
+    "This recording isn't on YouTube yet." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ez a felvétel még nincs a YouTube-on."
           }
         }
       }
@@ -9576,6 +9866,16 @@
         }
       }
     },
+    "Try AI Captions Again" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-felirat újrapróbálása"
+          }
+        }
+      }
+    },
     "Type the folder's path on the server's Mac." : {
       "localizations" : {
         "hu" : {
@@ -9672,6 +9972,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Közelgő"
+          }
+        }
+      }
+    },
+    "Update on YouTube" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frissítés a YouTube-on"
+          }
+        }
+      }
+    },
+    "Updated on YouTube." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frissítve a YouTube-on."
           }
         }
       }
@@ -9882,6 +10202,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Videó és hang"
+          }
+        }
+      }
+    },
+    "Video Language" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A videó nyelve"
           }
         }
       }
@@ -10206,6 +10536,16 @@
         }
       }
     },
+    "YouTube isn't connected. Sign in under Settings → Connectors." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A YouTube nincs csatlakoztatva. Jelentkezzen be a Beállítások → Kapcsolatok oldalon."
+          }
+        }
+      }
+    },
     "YouTube Stream" : {
       "localizations" : {
         "hu" : {
@@ -10252,6 +10592,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A YouTube-címek legfeljebb 100 karakteresek lehetnek; ez %lld karakteres."
+          }
+        }
+      }
+    },
+    "YouTube Video" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YouTube-videó"
+          }
+        }
+      }
+    },
+    "YouTube Video…" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YouTube-videó…"
           }
         }
       }

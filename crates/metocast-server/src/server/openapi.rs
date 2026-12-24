@@ -304,7 +304,7 @@ fn handwritten() -> Value {
                         "fileSize":        { "type": "integer", "format": "int64", "description": "File size in bytes" },
                         "durationSeconds": { "type": "number",  "format": "double",  "description": "Duration in seconds" },
                         "mediaKind":      { "type": "string", "description": "Media kind such as video, deviceMix, deviceTrack, derivedMix, or deviceMultichannel" },
-                        "source":         { "type": "string", "description": "Originating recorder, such as obs or rodecaster" },
+                        "source":         { "type": "string", "description": "Originating recorder, such as obs or rodecaster; manual for a file added by hand" },
                         "metadata":       { "type": "object", "additionalProperties": true, "description": "Recorder-specific source mapping and provenance snapshot" },
                         "detectedAt":      { "type": "string",  "format": "date-time", "description": "When the file was detected or added" },
                         "whitelisted":     { "type": "boolean", "description": "Approved for YouTube upload" },
@@ -313,6 +313,10 @@ fn handwritten() -> Value {
                         "videoId":         { "type": ["string", "null"], "description": "YouTube video ID (set after upload)" },
                         "videoUrl":        { "type": ["string", "null"], "description": "YouTube watch URL (set after upload)" },
                         "customTitle":     { "type": ["string", "null"], "description": "Custom YouTube title; falls back to the event title when null" },
+                        "customDescription": { "type": ["string", "null"], "description": "Custom YouTube description; falls back to the event description when null" },
+                        "customTitleEn":   { "type": ["string", "null"], "description": "Custom English YouTube title; falls back to the event's English title when null" },
+                        "customDescriptionEn": { "type": ["string", "null"], "description": "English YouTube description" },
+                        "language":        { "type": "string", "example": "hu", "description": "ISO 639 code the YouTube video is marked with: its title, description and speech" },
                         "createdAt":       { "type": "string", "format": "date-time" },
                         "updatedAt":       { "type": "string", "format": "date-time" }
                     }

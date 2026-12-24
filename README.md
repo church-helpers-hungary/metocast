@@ -79,7 +79,7 @@ The app covers events, live production (OBS, ATEM, Middle Control, RØDECaster),
 presentations, connector settings and an event's recordings. **Settings → Connectors** lists every
 connector and edits its configuration, with secrets that can be replaced or forgotten but never
 read back; on the Mac that hosts the server, **Show Stored Secrets** reads them back through the
-run's admin token over loopback. **Save** turns into **Saved** for a moment, and leaving the page
+run's admin token over loopback, as text you can copy, until **Hide Secrets**. **Save** turns into **Saved** for a moment, and leaving the page
 saves what was changed, with a notification if that fails. Folder fields, like the RØDECaster's
 **Recording Folder**, have a folder button: on the Mac that hosts the server it opens the folder
 panel, and on any other device it asks for the path on the server's Mac. **Equipment → Automations** in the sidebar (**Settings → Equipment** on the iPhone) writes the
@@ -555,7 +555,9 @@ the RØDECaster source.
   the exported file is played to the model at 1×. Cue starts are snapped to speech onsets, and the
   WebVTT is uploaded as the "English" track (`captions` job queue). Download it from
   `GET /api/recordings/{id}/captions.vtt`. Uploading captions needs the `youtube.force-ssl` scope,
-  so log in to YouTube again once.
+  so log in to YouTube again once. A caption file or the stored live transcript can be used instead,
+  and the title, description and language can be changed on the uploaded video: see
+  [docs/features/youtube-video.md](docs/features/youtube-video.md).
 - **Stored transcripts:** every session is kept in the database. **Settings → Server Tools →
   Transcripts** in the Mac app, or Sanctum's `/transcripts`, lists them and reads, downloads
   (`.txt`, `.srt`, `.vtt`) and deletes them. It can also have OpenAI clean them up after the

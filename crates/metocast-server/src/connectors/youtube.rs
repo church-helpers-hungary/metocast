@@ -1,3 +1,4 @@
+use crate::recording_youtube::VideoDetails;
 use metocast_core::best_effort::{LogFailed, LogGone};
 use std::sync::Arc;
 
@@ -572,8 +573,11 @@ fn localized_video(video: &serde_json::Value, title_en: Option<&str>) -> Option<
         return None;
     }
     match title_en {
+        // Keeps the English description, which only a recording's details set.
         Some(title) => {
-            localizations.insert("en".to_string(), serde_json::json!({ "title": title }));
+            localizations
+                .entry("en")
+                .or_insert_with(|| serde_json::json!({}))["title"] = title.into()
         }
         None => {
             localizations.remove("en");
@@ -595,6 +599,149 @@ fn localized_video(video: &serde_json::Value, title_en: Option<&str>) -> Option<
     kept.entry("defaultAudioLanguage")
         .or_insert_with(|| "hu".into());
     Some(serde_json::json!({ "id": video["id"], "snippet": kept, "localizations": localizations }))
+}
+
+/// Gives an uploaded video the title, description and language in `details`. What `details` leaves
+/// blank stays as it is on YouTube, and so do the tags, the category and other languages.
+pub async fn update_video(
+    access_token: &str,
+    video_id: &str,
+    details: &VideoDetails,
+) -> anyhow::Result<()> {
+    const URL: &str = "https://www.googleapis.com/youtube/v3/videos";
+    let client = reqwest::Client::new();
+    let list = youtube_call(
+        client
+            .get(URL)
+            .query(&[("part", "snippet,localizations"), ("id", video_id)])
+            .bearer_auth(access_token),
+    )
+    .await?;
+    let Some(video) = list["items"].get(0) else {
+        anyhow::bail!("YouTube has no video {video_id}");
+    };
+    let Some(body) = detailed_video(video, details) else {
+        return Ok(());
+    };
+    youtube_call(
+        client
+            .put(URL)
+            .query(&[("part", "snippet,localizations")])
+            .bearer_auth(access_token)
+            .json(&body),
+    )
+    .await?;
+    Ok(())
+}
+
+/// The `videos.update` body that gives `video` (a `videos.list` item) its `details`, or `None`
+/// when it already has them. An update replaces the whole snippet, so the rest is carried over.
+fn detailed_video(video: &serde_json::Value, details: &VideoDetails) -> Option<serde_json::Value> {
+    let mut snippet = serde_json::Map::new();
+    for field in [
+        "title",
+        "description",
+        "tags",
+        "categoryId",
+        "defaultLanguage",
+        "defaultAudioLanguage",
+    ] {
+        if !video["snippet"][field].is_null() {
+            snippet.insert(field.to_string(), video["snippet"][field].clone());
+        }
+    }
+    let mut localizations = video["localizations"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    let before = (snippet.clone(), localizations.clone());
+    // The copy of the title and description YouTube keeps under the language the video leaves
+    // would go on showing the old ones. A real translation there differs from them, and stays.
+    if let Some(left) = video["snippet"]["defaultLanguage"].as_str()
+        && left != details.language
+        && localizations.get(left).is_some_and(|copy| {
+            ["title", "description"]
+                .iter()
+                .all(|field| copy[field] == video["snippet"][field])
+        })
+    {
+        localizations.remove(left);
+    }
+    for (field, text) in [
+        ("title", &details.title),
+        ("description", &details.description),
+    ] {
+        if let Some(text) = text {
+            snippet.insert(field.to_string(), text.as_str().into());
+        }
+    }
+    for field in ["defaultLanguage", "defaultAudioLanguage"] {
+        snippet.insert(field.to_string(), details.language.as_str().into());
+    }
+    // YouTube repeats the video's own title and description under its own language; an old copy
+    // there would win over the new ones.
+    if let Some(own) = localizations.get_mut(&details.language) {
+        own["title"] = snippet["title"].clone();
+        own["description"] = snippet.get("description").cloned().unwrap_or("".into());
+    }
+    if let Some(english) = english(details, &snippet["title"], localizations.get("en")) {
+        localizations.insert("en".to_string(), english);
+    }
+    if before == (snippet.clone(), localizations.clone()) {
+        return None;
+    }
+    Some(
+        serde_json::json!({ "id": video["id"], "snippet": snippet, "localizations": localizations }),
+    )
+}
+
+/// The video's `en` localization: what `details` has in English over what is there. `None` when
+/// there is nothing to say, or the video itself is English.
+fn english(
+    details: &VideoDetails,
+    title: &serde_json::Value,
+    existing: Option<&serde_json::Value>,
+) -> Option<serde_json::Value> {
+    if details.language == "en" || (details.title_en.is_none() && details.description_en.is_none())
+    {
+        return None;
+    }
+    // YouTube refuses a localization without a title.
+    let mut english = existing
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({ "title": title }));
+    if let Some(title) = &details.title_en {
+        english["title"] = title.as_str().into();
+    }
+    if let Some(description) = &details.description_en {
+        english["description"] = description.as_str().into();
+    }
+    Some(english)
+}
+
+/// The `videos.insert` body for a new upload, and the parts it fills.
+pub fn new_video(details: &VideoDetails, visibility: &str) -> (serde_json::Value, &'static str) {
+    let title: serde_json::Value = details
+        .title
+        .as_deref()
+        .unwrap_or("Untitled Recording")
+        .into();
+    let mut body = serde_json::json!({
+        "snippet": {
+            "title": title,
+            "description": details.description.as_deref().unwrap_or(""),
+            "defaultLanguage": details.language,
+            "defaultAudioLanguage": details.language,
+        },
+        "status": { "privacyStatus": visibility },
+    });
+    match english(details, &title, None) {
+        Some(english) => {
+            body["localizations"] = serde_json::json!({ "en": english });
+            (body, "snippet,status,localizations")
+        }
+        None => (body, "snippet,status"),
+    }
 }
 
 /// Delete a live broadcast. A 404 counts as success — it is already gone.
@@ -1061,6 +1208,38 @@ fn pick_caption_stream(
         })
 }
 
+/// The caption track someone added to `video_id` in `language`; YouTube's own automatic one does
+/// not count.
+pub async fn find_caption(
+    access_token: &str,
+    video_id: &str,
+    language: &str,
+) -> anyhow::Result<Option<String>> {
+    let tracks = youtube_call(
+        reqwest::Client::new()
+            .get("https://www.googleapis.com/youtube/v3/captions")
+            .query(&[("part", "snippet"), ("videoId", video_id)])
+            .bearer_auth(access_token),
+    )
+    .await?;
+    Ok(pick_caption(&tracks, language))
+}
+
+fn pick_caption(tracks: &serde_json::Value, language: &str) -> Option<String> {
+    tracks["items"]
+        .as_array()?
+        .iter()
+        .find(|track| {
+            let snippet = &track["snippet"];
+            snippet["language"] == language
+                && !snippet["trackKind"]
+                    .as_str()
+                    .is_some_and(|kind| kind.eq_ignore_ascii_case("asr"))
+        })
+        .and_then(|track| track["id"].as_str())
+        .map(str::to_string)
+}
+
 /// Uploads a WebVTT track in `language` (ISO 639-1) on `video_id`, replacing `existing` when it
 /// is still there. Returns the caption id.
 pub async fn upload_caption(
@@ -1401,6 +1580,105 @@ mod tests {
         assert!(localized_video(&video(json!({}), Some("hu")), None).is_none());
         // Never marked Hungarian yet: worth one update even with no English title.
         assert!(localized_video(&video(json!({}), None), None).is_some());
+    }
+
+    #[test]
+    fn a_new_english_title_keeps_the_english_description() {
+        let english = json!({ "en": { "title": "Old", "description": "Chapters" } });
+        let body = localized_video(&video(english, Some("hu")), Some("New")).unwrap();
+        assert_eq!(
+            body["localizations"]["en"],
+            json!({ "title": "New", "description": "Chapters" })
+        );
+    }
+
+    fn details() -> VideoDetails {
+        VideoDetails {
+            title: Some("Advent".to_string()),
+            description: Some("00:00 Kezdés".to_string()),
+            title_en: None,
+            description_en: Some("00:00 Start".to_string()),
+            language: "hu".to_string(),
+        }
+    }
+
+    #[test]
+    fn details_replace_only_what_they_name() {
+        let there = json!({ "hu": { "title": "Old", "description": "Old" },
+            "de": { "title": "Erntedank" } });
+        let body = detailed_video(&video(there, None), &details()).unwrap();
+        assert_eq!(
+            body["snippet"],
+            json!({
+                "title": "Advent",
+                "description": "00:00 Kezdés",
+                "categoryId": "29",
+                "defaultLanguage": "hu",
+                "defaultAudioLanguage": "hu",
+            })
+        );
+        assert_eq!(
+            body["localizations"],
+            json!({
+                "hu": { "title": "Advent", "description": "00:00 Kezdés" },
+                "de": { "title": "Erntedank" },
+                "en": { "title": "Advent", "description": "00:00 Start" },
+            })
+        );
+        // Sent again, it changes nothing.
+        assert!(detailed_video(&body, &details()).is_none());
+    }
+
+    #[test]
+    fn a_new_language_drops_the_old_ones_copy_but_not_a_translation() {
+        let mut details = details();
+        details.description_en = None;
+        let old = video(json!({}), Some("en"));
+        let copy = json!({ "en": { "title": old["snippet"]["title"],
+            "description": old["snippet"]["description"] } });
+        let body = detailed_video(&video(copy, Some("en")), &details).unwrap();
+        assert_eq!(body["localizations"], json!({}));
+        let translated = json!({ "en": { "title": "Thanksgiving", "description": "By hand" } });
+        let body = detailed_video(&video(translated.clone(), Some("en")), &details).unwrap();
+        assert_eq!(body["localizations"], translated);
+    }
+
+    #[test]
+    fn blank_details_keep_what_was_typed_on_youtube() {
+        let blank = VideoDetails {
+            title: None,
+            description: None,
+            title_en: None,
+            description_en: None,
+            language: "hu".to_string(),
+        };
+        let english = json!({ "en": { "title": "Thanksgiving", "description": "By hand" } });
+        let body = detailed_video(&video(english.clone(), None), &blank).unwrap();
+        assert_eq!(body["snippet"]["description"], "Élő közvetítés");
+        assert_eq!(body["localizations"], english);
+    }
+
+    #[test]
+    fn a_new_upload_carries_its_language_and_english() {
+        let (body, parts) = new_video(&details(), "private");
+        assert_eq!(parts, "snippet,status,localizations");
+        assert_eq!(body["snippet"]["defaultAudioLanguage"], "hu");
+        assert_eq!(body["localizations"]["en"]["title"], "Advent");
+        let english = VideoDetails {
+            language: "en".to_string(),
+            ..details()
+        };
+        assert_eq!(new_video(&english, "private").1, "snippet,status");
+    }
+
+    #[test]
+    fn a_caption_file_replaces_the_track_typed_in_studio_not_the_automatic_one() {
+        let tracks = json!({ "items": [
+            { "id": "auto", "snippet": { "language": "en", "trackKind": "asr" } },
+            { "id": "studio", "snippet": { "language": "en", "trackKind": "standard" } },
+        ] });
+        assert_eq!(pick_caption(&tracks, "en").as_deref(), Some("studio"));
+        assert_eq!(pick_caption(&tracks, "hu"), None);
     }
 
     #[test]
